@@ -5,32 +5,24 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
@@ -40,83 +32,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-data class DonutSegment(
+data class RingSegment(
     val value: Float,
-    val color: Color,
-    val label: String = ""
+    val color: Color
 )
 
 @Composable
-fun GlassCard(
+fun QuietRingChart(
+    segments: List<RingSegment>,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 26.dp,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
+    strokeWidth: Dp = 18.dp,
+    centerContent: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val glassBorder = BorderStroke(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.05f)
-            )
-        )
-    )
-    val bgBrush = Brush.verticalGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
-        )
+    val emptyTrackColor = MaterialTheme.colorScheme.surfaceVariant
+    var played by remember { mutableStateOf(false) }
+    LaunchedEffect(segments) { played = true }
+    val sweepProgress by animateFloatAsState(
+        targetValue = if (played) 1f else 0f,
+        animationSpec = tween(durationMillis = 550),
+        label = "ringSweep"
     )
 
-    val clickableMod = if (onClick != null) modifier.clip(shape).clickable(onClick = onClick) else modifier.clip(shape)
-
-    Card(
-        modifier = clickableMod.border(glassBorder, shape),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().background(bgBrush)) {
-            Column(modifier = Modifier.fillMaxWidth(), content = content)
-        }
-    }
-}
-
-@Composable
-fun UsageDonutChart(
-    segments: List<DonutSegment>,
-    selectedIndex: Int?,
-    onSelectIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    strokeWidth: Dp = 20.dp,
-    centerContent: @Composable () -> Unit = {}
-) {
-    val activeScale by animateFloatAsState(
-        targetValue = if (selectedIndex != null) 1.04f else 1f,
-        label = "donutScale"
-    )
-
-    Box(
-        modifier = modifier.clickable {
-            if (segments.isNotEmpty()) {
-                val next = if (selectedIndex == null) 0 else (selectedIndex + 1) % segments.size
-                onSelectIndex(next)
-            }
-        },
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val total = segments.sumOf { it.value.toDouble() }.toFloat()
-            val strokePx = strokeWidth.toPx() * activeScale
+            val strokePx = strokeWidth.toPx()
             val diameter = size.minDimension - strokePx
             val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
             val arcSize = Size(diameter, diameter)
 
             if (total <= 0f) {
                 drawArc(
-                    color = Color(0xFF3A3A3C),
+                    color = emptyTrackColor,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -128,23 +75,21 @@ fun UsageDonutChart(
             }
 
             var startAngle = -90f
-            segments.forEachIndexed { idx, seg ->
-                if (seg.value <= 0f) return@forEachIndexed
-                val sweep = (seg.value / total) * 360f
-                val isSelected = selectedIndex == null || selectedIndex == idx
+            val gapDegrees = if (segments.count { it.value > 0f } > 1) 2.5f else 0f
+            for (seg in segments) {
+                if (seg.value <= 0f) continue
+                val rawSweep = (seg.value / total) * 360f * sweepProgress
+                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1f)
                 drawArc(
-                    color = if (isSelected) seg.color else seg.color.copy(alpha = 0.28f),
+                    color = seg.color,
                     startAngle = startAngle,
                     sweepAngle = sweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(
-                        width = if (selectedIndex == idx) strokePx * 1.15f else strokePx,
-                        cap = StrokeCap.Butt
-                    )
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
-                startAngle += sweep
+                startAngle += rawSweep
             }
         }
         centerContent()
@@ -155,7 +100,7 @@ fun UsageDonutChart(
 fun AppIconImage(
     packageName: String,
     contentDescription: String?,
-    size: Dp = 24.dp
+    size: Dp = 36.dp
 ) {
     val context = LocalContext.current
     val bitmap: ImageBitmap? = remember(packageName) {
@@ -187,4 +132,16 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
     return bitmap
+}
+
+fun formatDayCount(days: Int): String = if (days == 1) "1 day" else "$days days"
+
+fun formatQuietDuration(millis: Long): String {
+    val totalMinutes = millis / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        else -> "${minutes}m"
+    }
 }

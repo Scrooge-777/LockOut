@@ -15,9 +15,10 @@ import androidx.room.RoomDatabase
         DailyPassEntity::class,
         PendingRuleChangeEntity::class,
         PendingGroupChangeEntity::class,
-        SessionStateEntity::class
+        SessionStateEntity::class,
+        OpenReasonEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LockOutDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class LockOutDatabase : RoomDatabase() {
     abstract fun dailyPassDao(): DailyPassDao
     abstract fun pendingChangeDao(): PendingChangeDao
     abstract fun sessionStateDao(): SessionStateDao
+    abstract fun openReasonDao(): OpenReasonDao
 
     companion object {
         @Volatile

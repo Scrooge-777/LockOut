@@ -95,3 +95,13 @@ data class SessionStateEntity(
     val cooldownUntilElapsedMs: Long = 0L,
     val lastWarningMinutesSent: Int = 999
 )
+
+@Entity(
+    tableName = "open_reasons",
+    primaryKeys = ["epochDay", "reason"]
+)
+data class OpenReasonEntity(
+    val epochDay: Long,
+    val reason: String, // Bored, Reply, Work, Other
+    val count: Int = 0
+)

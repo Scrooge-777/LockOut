@@ -49,8 +49,6 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -72,23 +70,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lockout.app.domain.PermissionChecklistState
 import com.lockout.app.service.LockOutDeviceAdminReceiver
-import com.lockout.app.ui.theme.SuccessGreen
+import com.lockout.app.ui.theme.QuietMint
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 
-private data class OnboardingStepSpec(
+private data class StepSpec(
     val icon: ImageVector,
     val title: String,
     val reason: String,
-    val howToSteps: List<String>,
     val isRequired: Boolean,
     val skipImpact: String?,
-    val supportsRestrictedHelp: Boolean,
-    val extraNote: String? = null
+    val restrictedHelp: Boolean
 )
 
 @Composable
@@ -96,12 +91,11 @@ fun OnboardingScreen(
     permissions: PermissionChecklistState,
     selectedSettingsDay: DayOfWeek,
     onSelectSettingsDay: (DayOfWeek) -> Unit,
-    onRefreshPermissions: () -> Unit, // Kept for signature compatibility; auto-checked on resume
     onFinishOnboarding: () -> Unit
 ) {
     val context = LocalContext.current
-    var currentStep by remember { mutableIntStateOf(0) }
-    val totalSteps = 7
+    var step by remember { mutableIntStateOf(0) }
+    val total = 7
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -114,70 +108,60 @@ fun OnboardingScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            // Top bar: Back + Step indicator + Progress bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (currentStep > 0) {
-                    IconButton(
-                        onClick = { currentStep-- },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
+                if (step > 0) {
+                    IconButton(onClick = { step-- }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 } else {
                     Spacer(Modifier.size(48.dp))
                 }
-
                 Text(
-                    text = "Step ${currentStep + 1} of $totalSteps",
+                    text = "Step ${step + 1} of $total",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
                 Spacer(Modifier.size(48.dp))
             }
 
             Spacer(Modifier.height(8.dp))
 
             LinearProgressIndicator(
-                progress = { (currentStep + 1) / totalSteps.toFloat() },
+                progress = { (step + 1) / total.toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surface
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Step content with fade + slide transition
             Box(modifier = Modifier.weight(1f)) {
                 AnimatedContent(
-                    targetState = currentStep,
+                    targetState = step,
                     transitionSpec = {
                         val forward = targetState >= initialState
-                        (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { if (forward) it / 4 else -it / 4 })
-                            .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { if (forward) -it / 4 else it / 4 })
+                        (fadeIn(tween(200)) + slideInHorizontally(tween(200)) { if (forward) it / 4 else -it / 4 })
+                            .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { if (forward) -it / 4 else it / 4 })
                     },
-                    label = "onboardingStep"
-                ) { step ->
-                    if (step < 6) {
-                        val spec = stepSpecFor(step)
-                        val granted = isStepGranted(step, permissions)
-                        PermissionStepContent(
+                    label = "onboarding"
+                ) { current ->
+                    if (current < 6) {
+                        val spec = specFor(current)
+                        val granted = isGranted(current, permissions)
+                        PermissionPage(
                             spec = spec,
                             granted = granted,
                             onOpenAppInfo = { openAppInfo(context) }
                         )
                     } else {
-                        SettingsDayStepContent(
+                        SettingsDayPage(
                             selectedDay = selectedSettingsDay,
                             onSelectDay = onSelectSettingsDay
                         )
@@ -187,18 +171,14 @@ fun OnboardingScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Bottom action area: Skip link (if optional & not granted) + One main full-width button
-            if (currentStep < 6) {
-                val spec = stepSpecFor(currentStep)
-                val granted = isStepGranted(currentStep, permissions)
+            if (step < 6) {
+                val spec = specFor(step)
+                val granted = isGranted(step, permissions)
 
                 if (!spec.isRequired && !granted) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TextButton(
-                            onClick = { currentStep++ },
+                            onClick = { step++ },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(
@@ -208,43 +188,31 @@ fun OnboardingScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
                 }
 
                 Button(
                     onClick = {
-                        if (granted) {
-                            currentStep++
-                        } else {
-                            launchPermissionAction(currentStep, context)
-                        }
+                        if (granted) step++ else launchAction(step, context)
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (granted) SuccessGreen else MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = if (granted) QuietMint else MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
+                        .height(54.dp)
                 ) {
-                    Text(
-                        text = if (granted) "Continue" else "Grant",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Text(if (granted) "Continue" else "Grant")
                 }
             } else {
                 Button(
                     onClick = onFinishOnboarding,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
+                        .height(54.dp)
                 ) {
-                    Text(
-                        text = "Finish",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Text("Finish")
                 }
             }
         }
@@ -252,157 +220,70 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun PermissionStepContent(
-    spec: OnboardingStepSpec,
+private fun PermissionPage(
+    spec: StepSpec,
     granted: Boolean,
     onOpenAppInfo: () -> Unit
 ) {
-    var showRestrictedHelp by remember { mutableStateOf(false) }
+    var showRestricted by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
-
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
+            Icon(
+                imageVector = spec.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp)
+            )
+            AnimatedVisibility(visible = granted, enter = scaleIn() + fadeIn()) {
                 Icon(
-                    imageVector = spec.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(34.dp)
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Granted",
+                    tint = QuietMint,
+                    modifier = Modifier.size(28.dp)
                 )
-            }
-
-            AnimatedVisibility(
-                visible = granted,
-                enter = scaleIn(tween(250)) + fadeIn(tween(250))
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Granted",
-                        tint = SuccessGreen,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(
-                        text = "Enabled",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = SuccessGreen
-                    )
-                }
             }
         }
 
-        Text(
-            text = spec.title,
-            style = MaterialTheme.typography.headlineMedium,
-            fontSize = 28.sp
-        )
-
+        Text(text = spec.title, style = MaterialTheme.typography.headlineMedium)
         Text(
             text = spec.reason,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "How to turn it on",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                spec.howToSteps.forEachIndexed { idx, line ->
-                    Text(
-                        text = "${idx + 1}. $line",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        if (spec.extraNote != null) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Text(
-                    text = spec.extraNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        }
-
         if (!spec.isRequired && !granted && spec.skipImpact != null) {
             Text(
-                text = "If you do this later: ${spec.skipImpact}",
+                text = "Without this: ${spec.skipImpact}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        if (spec.supportsRestrictedHelp && !granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (spec.restrictedHelp && !granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             TextButton(
-                onClick = { showRestrictedHelp = !showRestrictedHelp },
+                onClick = { showRestricted = !showRestricted },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text(
-                    text = if (showRestrictedHelp) "Hide help" else "Greyed out?",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Text(if (showRestricted) "Hide help" else "Greyed out?")
             }
-
-            if (showRestrictedHelp) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "On Android 13+, open App Info → tap the 3-dot menu at the top right → Allow restricted settings, then come back.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        TextButton(
-                            onClick = onOpenAppInfo,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                text = "Open LockOut App Info",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
+            if (showRestricted) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Open App Info → 3-dot menu → Allow restricted settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = onOpenAppInfo, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Open App Info")
                     }
                 }
             }
@@ -411,7 +292,7 @@ private fun PermissionStepContent(
 }
 
 @Composable
-private fun SettingsDayStepContent(
+private fun SettingsDayPage(
     selectedDay: DayOfWeek,
     onSelectDay: (DayOfWeek) -> Unit
 ) {
@@ -429,46 +310,29 @@ private fun SettingsDayStepContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.CalendarMonth,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp)
-            )
-        }
-
-        Text(
-            text = "Settings day",
-            style = MaterialTheme.typography.headlineMedium,
-            fontSize = 28.sp
+        Icon(
+            imageVector = Icons.Default.CalendarMonth,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(48.dp)
         )
-
+        Text("Settings day", style = MaterialTheme.typography.headlineMedium)
         Text(
-            text = "Pick one day each week when you're allowed to loosen or remove limits.",
+            text = "Choose one day each week when you can loosen limits.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(Modifier.height(8.dp))
 
-        // Seven equal round chips in one row (M T W T F S S)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             days.forEach { (day, letter) ->
-                val isSelected = day == selectedDay
+                val selected = day == selectedDay
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -476,175 +340,78 @@ private fun SettingsDayStepContent(
                         .aspectRatio(1f)
                         .clip(CircleShape)
                         .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceVariant
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface
                         )
                         .clickable { onSelectDay(day) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = letter,
-                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            val fullDay = selectedDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
-            Text(
-                text = "You can loosen limits every $fullDay",
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-            )
-        }
+        val fullDay = selectedDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        Text(
+            text = "You can loosen limits every $fullDay",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
-private fun stepSpecFor(step: Int): OnboardingStepSpec = when (step) {
-    0 -> OnboardingStepSpec(
-        icon = Icons.Default.QueryStats,
-        title = "Usage Access",
-        reason = "Counts on-screen app time without tracking background audio.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Find LockOut in the list.",
-            "Turn on Allow usage tracking."
-        ),
-        isRequired = true,
-        skipImpact = null,
-        supportsRestrictedHelp = false
-    )
-    1 -> OnboardingStepSpec(
-        icon = Icons.Default.Layers,
-        title = "Display Over Apps",
-        reason = "Shows the 30-second countdown and lock screen when time runs out.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Find LockOut and turn on Appear on top."
-        ),
-        isRequired = false,
-        skipImpact = "The 30-second countdown banner won't appear over running apps.",
-        supportsRestrictedHelp = false
-    )
-    2 -> OnboardingStepSpec(
-        icon = Icons.Default.BatteryChargingFull,
-        title = "Unrestricted Battery",
-        reason = "Stops Samsung One UI from putting LockOut to sleep.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Choose Allow or set Battery to Unrestricted."
-        ),
-        isRequired = false,
-        skipImpact = "Samsung may pause limit checks in the background.",
-        supportsRestrictedHelp = false
-    )
-    3 -> OnboardingStepSpec(
-        icon = Icons.Default.AccessibilityNew,
-        title = "Accessibility Guard",
-        reason = "Detects app opens instantly, blocks websites, and stops bypasses.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Open Installed apps → LockOut App Guard.",
-            "Turn it on and tap Allow."
-        ),
-        isRequired = false,
-        skipImpact = "Chrome/Brave site blocking, split-screen blocking, and tamper protection won't work.",
-        supportsRestrictedHelp = true
-    )
-    4 -> OnboardingStepSpec(
-        icon = Icons.Default.NotificationsOff,
-        title = "Notification Access",
-        reason = "Hides notifications from locked apps until they unlock.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Find LockOut Notification Hider and turn it on."
-        ),
-        isRequired = false,
-        skipImpact = "Locked apps will still show notifications.",
-        supportsRestrictedHelp = true
-    )
-    else -> OnboardingStepSpec(
-        icon = Icons.Default.AdminPanelSettings,
-        title = "Uninstall Protection",
-        reason = "Blocks uninstalling LockOut while your limits are active.",
-        howToSteps = listOf(
-            "Tap Grant below.",
-            "Tap Activate on the Device Admin prompt."
-        ),
-        isRequired = false,
-        skipImpact = "LockOut can be uninstalled anytime to bypass limits.",
-        supportsRestrictedHelp = false,
-        extraNote = "Note: This makes uninstalling harder. While testing, turn it off anytime in Settings → Security → Device admin apps."
-    )
+private fun specFor(step: Int): StepSpec = when (step) {
+    0 -> StepSpec(Icons.Default.QueryStats, "Usage Access", "Counts on-screen time without background audio.", true, null, false)
+    1 -> StepSpec(Icons.Default.Layers, "Display Over Apps", "Shows the 30-second countdown and lock screen.", false, "No countdown banner over apps.", false)
+    2 -> StepSpec(Icons.Default.BatteryChargingFull, "Unrestricted Battery", "Keeps LockOut running on Samsung One UI.", false, "Samsung may pause limit checks.", false)
+    3 -> StepSpec(Icons.Default.AccessibilityNew, "Accessibility Guard", "Detects apps instantly, blocks sites and split-screen.", false, "Website and split-screen blocking won't work.", true)
+    4 -> StepSpec(Icons.Default.NotificationsOff, "Notification Access", "Hides notifications from locked apps.", false, "Locked apps can still show notifications.", true)
+    else -> StepSpec(Icons.Default.AdminPanelSettings, "Uninstall Protection", "Makes uninstalling harder while limits are active.", false, "LockOut can be uninstalled anytime.", false)
 }
 
-private fun isStepGranted(step: Int, permissions: PermissionChecklistState): Boolean = when (step) {
-    0 -> permissions.usageAccessGranted
-    1 -> permissions.overlayGranted
-    2 -> permissions.batteryUnrestricted
-    3 -> permissions.accessibilityEnabled
-    4 -> permissions.notificationListenerEnabled
-    5 -> permissions.deviceAdminEnabled
+private fun isGranted(step: Int, p: PermissionChecklistState): Boolean = when (step) {
+    0 -> p.usageAccessGranted
+    1 -> p.overlayGranted
+    2 -> p.batteryUnrestricted
+    3 -> p.accessibilityEnabled
+    4 -> p.notificationListenerEnabled
+    5 -> p.deviceAdminEnabled
     else -> true
 }
 
-private fun launchPermissionAction(step: Int, context: Context) {
+private fun launchAction(step: Int, context: Context) {
     when (step) {
         0 -> context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        1 -> {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            context.startActivity(intent)
+        1 -> context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+        2 -> {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+                }.onFailure { openAppInfo(context) }
+            } else {
+                openAppInfo(context)
+            }
         }
-        2 -> openBatterySettings(context)
         3 -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         4 -> context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         5 -> {
             val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(
-                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                    ComponentName(context, LockOutDeviceAdminReceiver::class.java)
-                )
-                putExtra(
-                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Prevents uninstalling LockOut to bypass your daily limits."
-                )
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, LockOutDeviceAdminReceiver::class.java))
+                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents uninstalling LockOut while limits are active.")
             }
             context.startActivity(intent)
         }
     }
 }
 
-private fun openBatterySettings(context: Context) {
-    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
-        }
-        runCatching { context.startActivity(intent) }.onFailure { openAppInfo(context) }
-    } else {
-        openAppInfo(context)
-    }
-}
-
 private fun openAppInfo(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.parse("package:${context.packageName}")
-    }
-    context.startActivity(intent)
+    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 }

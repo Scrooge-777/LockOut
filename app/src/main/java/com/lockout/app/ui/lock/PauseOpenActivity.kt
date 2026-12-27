@@ -1,0 +1,214 @@
+package com.lockout.app.ui.lock
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lockout.app.LockOutApp
+import com.lockout.app.domain.StatsCalculator
+import com.lockout.app.ui.components.AppIconImage
+import com.lockout.app.ui.components.DrainingTimerRing
+import com.lockout.app.ui.components.RollingTimeText
+import com.lockout.app.ui.theme.LockOutTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class PauseOpenActivity : ComponentActivity() {
+    @OptIn(ExperimentalLayoutApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                closeAppToHome()
+            }
+        })
+
+        val app = application as LockOutApp
+        val targetPkg = intent.getStringExtra(EXTRA_PKG).orEmpty()
+        val appLabel = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { targetPkg }
+        val durationSec = app.prefs.pauseDurationSeconds.coerceIn(3, 60)
+        val askWhy = app.prefs.askWhyEnabled
+
+        setContent {
+            LockOutTheme(
+                themeMode = app.prefs.themeMode,
+                dynamicColor = app.prefs.useMaterialYou,
+                accentColorArgb = app.prefs.accentColorArgb
+            ) {
+                val scope = rememberCoroutineScope()
+                var secondsLeft by remember { mutableIntStateOf(durationSec) }
+                var selectedReason by remember { mutableStateOf<String?>(null) }
+
+                LaunchedEffect(Unit) {
+                    while (secondsLeft > 0) {
+                        delay(1000L)
+                        secondsLeft--
+                    }
+                }
+
+                val canOpen = secondsLeft == 0 && (!askWhy || selectedReason != null)
+
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AppIconImage(packageName = targetPkg, contentDescription = appLabel, size = 48.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Take a breath",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Text(
+                            text = "Opening $appLabel",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(Modifier.height(28.dp))
+
+                        DrainingTimerRing(
+                            progress = secondsLeft.toFloat() / durationSec.toFloat(),
+                            modifier = Modifier.size(160.dp),
+                            strokeWidth = 12.dp
+                        ) {
+                            RollingTimeText(
+                                text = "${secondsLeft}s",
+                                style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp)
+                            )
+                        }
+
+                        if (askWhy) {
+                            Spacer(Modifier.height(24.dp))
+                            Text(
+                                text = "Why are you opening this?",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("Bored", "Reply", "Work", "Other").forEach { reason ->
+                                    FilterChip(
+                                        selected = selectedReason == reason,
+                                        onClick = { selectedReason = reason },
+                                        label = { Text(reason) }
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(32.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { closeAppToHome() },
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 52.dp)
+                            ) {
+                                Text("Close app")
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val r = selectedReason
+                                        if (askWhy && r != null) {
+                                            val day = app.clockGuard.currentEpochDay()
+                                            StatsCalculator.recordOpenReason(app.database, day, r)
+                                        }
+                                        app.engine.allowAfterPause(targetPkg)
+                                        finish()
+                                    }
+                                },
+                                enabled = canOpen,
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 52.dp)
+                            ) {
+                                Text("Open")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun closeAppToHome() {
+        val home = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        startActivity(home)
+        finish()
+    }
+
+    companion object {
+        private const val EXTRA_PKG = "pkg"
+        private const val EXTRA_LABEL = "label"
+
+        fun launch(context: Context, packageName: String, appLabel: String) {
+            val intent = Intent(context, PauseOpenActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_PKG, packageName)
+                putExtra(EXTRA_LABEL, appLabel)
+            }
+            context.startActivity(intent)
+        }
+    }
+}

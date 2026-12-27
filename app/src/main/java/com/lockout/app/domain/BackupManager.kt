@@ -30,6 +30,10 @@ object BackupManager {
             put("themeMode", prefs.themeMode.name)
             put("useMaterialYou", prefs.useMaterialYou)
             put("accentColorArgb", prefs.accentColorArgb)
+            put("pauseBeforeOpenEnabled", prefs.pauseBeforeOpenEnabled)
+            put("pauseDurationSeconds", prefs.pauseDurationSeconds)
+            put("askWhyEnabled", prefs.askWhyEnabled)
+            put("protectionCheckEnabled", prefs.protectionCheckEnabled)
         }
         root.put("settings", settingsObj)
 
@@ -81,8 +85,12 @@ object BackupManager {
                 prefs.autoLimitsEnabled = settings.getBoolean("autoLimitsEnabled")
                 prefs.autoLimitCutPercent = settings.getInt("autoLimitCutPercent")
                 prefs.themeMode = ThemeMode.valueOf(settings.optString("themeMode", ThemeMode.SYSTEM.name))
-                prefs.useMaterialYou = settings.optBoolean("useMaterialYou", true)
-                prefs.accentColorArgb = settings.optLong("accentColorArgb", 0xFF6750A4L)
+                prefs.useMaterialYou = settings.optBoolean("useMaterialYou", false)
+                prefs.accentColorArgb = settings.optLong("accentColorArgb", 0xFFC8FF4DL)
+                prefs.pauseBeforeOpenEnabled = settings.optBoolean("pauseBeforeOpenEnabled", false)
+                prefs.pauseDurationSeconds = settings.optInt("pauseDurationSeconds", 6)
+                prefs.askWhyEnabled = settings.optBoolean("askWhyEnabled", false)
+                prefs.protectionCheckEnabled = settings.optBoolean("protectionCheckEnabled", true)
 
                 val rulesArr = root.getJSONArray("rules")
                 val importedRules = mutableListOf<AppRuleEntity>()

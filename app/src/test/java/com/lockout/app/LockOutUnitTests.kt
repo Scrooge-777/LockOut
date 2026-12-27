@@ -185,6 +185,87 @@ class LockOutUnitTests {
     fun domainMatcherMatchesHostsAndSubdomains() {
         assertTrue(DomainMatcher.matchesAny("https://www.instagram.com/reels/", "instagram.com, x.com"))
         assertTrue(DomainMatcher.matchesAny("m.youtube.com/watch?v=123", "youtube.com"))
+        assertTrue(DomainMatcher.matchesAny("https://x.com:443/home?lang=en", "x.com"))
         assertFalse(DomainMatcher.matchesAny("https://developer.android.com", "instagram.com, youtube.com"))
+        assertFalse(DomainMatcher.matchesAny("not a url", "instagram.com"))
+    }
+
+    @Test
+    fun activePassAllowsUntilExpiryThenLocks() {
+        val rule = AppRuleEntity(packageName = "com.instagram.android", appLabel = "Instagram", dailyLimitMinutes = 10)
+        val pass = DailyPassEntity(100L, "com.instagram.android", 10_000L, 10_000L + LimitEvaluator.PASS_DURATION_MS)
+
+        val duringPass = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 15 * 60_000L,
+            todayOpenCount = 3,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = pass,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 14 * 60,
+            elapsedNowMs = 20_000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(duringPass is LockEvaluation.Allowed)
+
+        val afterPass = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 15 * 60_000L,
+            todayOpenCount = 3,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = pass,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 14 * 60,
+            elapsedNowMs = 10_000L + LimitEvaluator.PASS_DURATION_MS + 1000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(afterPass is LockEvaluation.Locked)
+        assertFalse((afterPass as LockEvaluation.Locked).canUsePass)
+    }
+
+    @Test
+    fun bedtimeOvernightWrapAllowsMorningAndBlocksEarlyAM() {
+        assertTrue(LimitEvaluator.isBedtimeNow(minuteOfDay = 60, startMinute = 22 * 60, endMinute = 7 * 60)) // 01:00
+        assertFalse(LimitEvaluator.isBedtimeNow(minuteOfDay = 8 * 60, startMinute = 22 * 60, endMinute = 7 * 60)) // 08:00
+    }
+
+    @Test
+    fun neverLockAllowlistAlwaysAllowed() {
+        val rule = AppRuleEntity(packageName = "com.whatsapp", appLabel = "WhatsApp", dailyLimitMinutes = 1)
+        val eval = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 60 * 60_000L,
+            todayOpenCount = 50,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = null,
+            bedtimeGlobalEnabled = true,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 23 * 60,
+            elapsedNowMs = 100_000L,
+            isNeverLock = true,
+            debugUnlocked = false
+        )
+        assertTrue(eval is LockEvaluation.Allowed)
+    }
+
+    @Test
+    fun removingBlockedDomainCountsAsLoosening() {
+        val existing = AppRuleEntity(packageName = "a.b", appLabel = "App", blockedDomainsCsv = "instagram.com, x.com")
+        val removed = existing.copy(blockedDomainsCsv = "instagram.com")
+        val monday = LocalDate.of(2026, 12, 28)
+        assertEquals(
+            RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY,
+            SettingsDayPolicy.evaluateRuleChange(existing, removed, monday, DayOfWeek.SUNDAY)
+        )
     }
 }

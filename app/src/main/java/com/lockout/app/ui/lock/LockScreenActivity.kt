@@ -13,18 +13,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +32,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lockout.app.LockOutApp
+import com.lockout.app.ui.components.AppIconImage
+import com.lockout.app.ui.components.ClosingLockAnimation
+import com.lockout.app.ui.components.RollingTimeText
+import com.lockout.app.ui.components.formatQuietDuration
+import com.lockout.app.ui.theme.ElectricBg
+import com.lockout.app.ui.theme.ElectricLime
+import com.lockout.app.ui.theme.ElectricLockViolet
+import com.lockout.app.ui.theme.ElectricText
 import com.lockout.app.ui.theme.LockOutTheme
 import kotlinx.coroutines.launch
 
@@ -52,11 +63,9 @@ class LockScreenActivity : ComponentActivity() {
         val app = application as LockOutApp
         val lockedPkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
         val appLabel = intent.getStringExtra(EXTRA_APP_LABEL).orEmpty().ifBlank { lockedPkg }
-        val detail = intent.getStringExtra(EXTRA_DETAIL).orEmpty()
         val unlockInfo = intent.getStringExtra(EXTRA_UNLOCK_INFO).orEmpty()
         val todayUsageMs = intent.getLongExtra(EXTRA_USAGE_MS, 0L)
         val canUsePass = intent.getBooleanExtra(EXTRA_CAN_USE_PASS, false)
-        val blockedUrl = intent.getStringExtra(EXTRA_BLOCKED_URL)
 
         setContent {
             LockOutTheme(
@@ -65,107 +74,85 @@ class LockScreenActivity : ComponentActivity() {
                 accentColorArgb = app.prefs.accentColorArgb
             ) {
                 val scope = rememberCoroutineScope()
-                var passUsedMessage by remember { mutableStateOf<String?>(null) }
+                var passUsed by remember { mutableStateOf(false) }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.surface
+                    color = ElectricLockViolet
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
                             .padding(24.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Locked",
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.error
+                        AppIconImage(packageName = lockedPkg, contentDescription = appLabel, size = 44.dp)
+                        Spacer(Modifier.height(16.dp))
+                        ClosingLockAnimation(
+                            modifier = Modifier.size(136.dp),
+                            lockColor = ElectricLime,
+                            cutoutColor = ElectricLockViolet
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "$appLabel is locked",
+                            text = "Locked",
                             style = MaterialTheme.typography.headlineMedium,
-                            textAlign = TextAlign.Center
+                            color = ElectricLime
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        RollingTimeText(
+                            text = unlockInfo,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = ElectricText
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = detail,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "$appLabel · Today: ${formatQuietDuration(todayUsageMs)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.8f),
                             textAlign = TextAlign.Center
                         )
-                        if (blockedUrl != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Blocked site: $blockedUrl",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        Spacer(Modifier.height(20.dp))
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = unlockInfo,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "Today's usage: ${formatDuration(todayUsageMs)}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(24.dp))
-
-                        if (canUsePass && passUsedMessage == null) {
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        val granted = app.engine.grant15MinutePass(lockedPkg)
-                                        if (granted) {
-                                            passUsedMessage = "15-minute pass active"
-                                            finish()
-                                        } else {
-                                            passUsedMessage = "Pass not available right now"
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Use 15-Minute Pass (1/day)")
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-
-                        if (passUsedMessage != null) {
-                            Text(
-                                text = passUsedMessage!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(10.dp))
-                        }
+                        Spacer(Modifier.height(36.dp))
 
                         Button(
                             onClick = { goHome() },
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricLime,
+                                contentColor = ElectricBg
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
                         ) {
-                            Text("Go to Home Screen")
+                            Text("Close app", style = MaterialTheme.typography.labelLarge)
+                        }
+
+                        if (canUsePass && !passUsed) {
+                            Spacer(Modifier.height(12.dp))
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        if (app.engine.grant15MinutePass(lockedPkg)) {
+                                            passUsed = true
+                                            finish()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = "Use 15-min pass",
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
                 }
@@ -214,18 +201,6 @@ class LockScreenActivity : ComponentActivity() {
                 if (blockedUrl != null) putExtra(EXTRA_BLOCKED_URL, blockedUrl)
             }
             context.startActivity(intent)
-        }
-
-        private fun formatDuration(millis: Long): String {
-            val totalSeconds = millis / 1000L
-            val h = totalSeconds / 3600L
-            val m = (totalSeconds % 3600L) / 60L
-            val s = totalSeconds % 60L
-            return when {
-                h > 0 -> "${h}h ${m}m"
-                m > 0 -> "${m}m ${s}s"
-                else -> "${s}s"
-            }
         }
     }
 }

@@ -21,6 +21,21 @@ class LockOutEngine(
     private val clockGuard: ClockTamperGuard,
     private val usageTracker: UsageTracker
 ) {
+    private val pauseGraceUntilElapsed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun allowAfterPause(packageName: String, durationMinutes: Int = 5) {
+        pauseGraceUntilElapsed[packageName] = SystemClock.elapsedRealtime() + durationMinutes * 60_000L
+    }
+
+    suspend fun shouldShowPauseBeforeOpen(packageName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!prefs.pauseBeforeOpenEnabled) return@withContext false
+        if (isDebugUnlockedNow() || NeverLockAllowlist.isNeverLock(context, packageName)) return@withContext false
+        val grace = pauseGraceUntilElapsed[packageName] ?: 0L
+        if (SystemClock.elapsedRealtime() < grace) return@withContext false
+        val rule = db.appRuleDao().getByPackage(packageName) ?: return@withContext false
+        rule.isEnabled && (rule.dailyLimitMinutes != null || rule.dailyOpenLimit != null || rule.sessionLimitMinutes != null)
+    }
+
     fun isDebugUnlockedNow(): Boolean {
         if (!BuildConfig.DEBUG) return false
         return SystemClock.elapsedRealtime() < prefs.debugUnlockAllUntilElapsedMs

@@ -3,6 +3,7 @@ package com.lockout.app.service
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
@@ -14,6 +15,7 @@ import com.lockout.app.domain.LockReason
 import com.lockout.app.domain.NotificationHelper
 import com.lockout.app.ui.lock.CountdownOverlayController
 import com.lockout.app.ui.lock.LockScreenActivity
+import com.lockout.app.ui.lock.PauseOpenActivity
 import com.lockout.app.widget.LockOutWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,12 +35,19 @@ class MonitorForegroundService : Service() {
     private var countdownEndsAtElapsedMs: Long = 0L
     private var lastForegroundPkg: String? = null
     private var tickCounter = 0
+    private val screenStateReceiver = ScreenStateReceiver()
 
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
         startForeground(NOTIFICATION_ID, NotificationHelper.buildMonitorNotification(this))
         countdownOverlay = CountdownOverlayController(this)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(screenStateReceiver, filter)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -104,6 +113,9 @@ class MonitorForegroundService : Service() {
                                 countdownOverlay.dismiss()
                                 countdownPkg = null
                             }
+                            if (lastForegroundPkg != fgPkg && app.engine.shouldShowPauseBeforeOpen(fgPkg)) {
+                                PauseOpenActivity.launch(this@MonitorForegroundService, fgPkg, resolveLabel(fgPkg))
+                            }
                         }
                         lastForegroundPkg = fgPkg
                     } else {
@@ -147,6 +159,7 @@ class MonitorForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenStateReceiver) }
         countdownOverlay.dismiss()
         serviceScope.cancel()
         super.onDestroy()

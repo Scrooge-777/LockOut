@@ -21,13 +21,15 @@ class SummaryReportWorker(
         val epochDay = app.clockGuard.currentEpochDay()
         val overview = StatsCalculator.computeOverview(app.database, epochDay)
 
+        val streakLabel = if (overview.currentStreakDays == 1) "1 day" else "${overview.currentStreakDays} days"
+
         if (app.prefs.lastDailyReportEpochDay != epochDay) {
             val todayUsage = app.database.dailyUsageDao().getForDay(epochDay)
             val totalMin = todayUsage.sumOf { it.foregroundMillis } / 60_000L
             NotificationHelper.showSummaryReport(
                 applicationContext,
                 title = "LockOut Daily Report",
-                body = "Screen time today: ${totalMin}m · Streak: ${overview.currentStreakDays} days",
+                body = "Screen time today: ${totalMin}m · Streak: $streakLabel",
                 id = 2001
             )
             app.prefs.lastDailyReportEpochDay = epochDay
@@ -38,7 +40,7 @@ class SummaryReportWorker(
             NotificationHelper.showSummaryReport(
                 applicationContext,
                 title = "LockOut Weekly Report",
-                body = "7-day screen time: ${weekMin}m · Unlocks: ${overview.weeklyUnlocks} · Streak: ${overview.currentStreakDays} days",
+                body = "7-day screen time: ${weekMin}m · Unlocks: ${overview.weeklyUnlocks} · Streak: $streakLabel",
                 id = 2002
             )
             app.prefs.lastWeeklyReportEpochDay = epochDay

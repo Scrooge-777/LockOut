@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,26 A28,28 0 1,1 26,54"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M47,53 V47 A7,7 0 0,1 61,47 V53"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <!-- Padlock body + keyhole combined with evenOdd so keyhole is cut out -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M46,51 H62 A4,4 0 0,1 66,55 V66 A4,4 0 0,1 62,70 H46 A4,4 0 0,1 42,66 V55 A4,4 0 0,1 46,51 Z M54,56.5 A3,3 0 0,1 55.5,62.1 V65 H52.5 V62.1 A3,3 0 0,1 54,56.5 Z" />
+</vector>

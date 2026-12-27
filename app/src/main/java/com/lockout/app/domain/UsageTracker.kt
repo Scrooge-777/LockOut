@@ -3,6 +3,7 @@ package com.lockout.app.domain
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
@@ -33,9 +34,11 @@ data class TodayUsageSummary(
 
 /**
  * Computes strictly on-screen foreground time from UsageEvents:
- * - Starts a session on ACTIVITY_RESUMED (or MOVE_TO_FOREGROUND on older APIs)
+ * - Starts a session on ACTIVITY_RESUMED
  * - Stops a session on ACTIVITY_PAUSED / ACTIVITY_STOPPED / SCREEN_NON_INTERACTIVE / DEVICE_SHUTDOWN
- * - Ignores background audio/playback when screen is off or app is not in foreground.
+ * - Counts one open only when an app comes to the foreground from a different app (or after screen off)
+ * - Counts phone unlocks via KEYGUARD_HIDDEN events (plus live USER_PRESENT receiver)
+ * - Excludes LockOut and the Home launcher (e.g., One UI Home) from stats and totals
  */
 class UsageTracker(
     private val context: Context,
@@ -61,6 +64,7 @@ class UsageTracker(
             db.dailyUsageDao().pruneOlderThan(cutoff)
             db.dailyStatsDao().pruneOlderThan(cutoff)
             db.dailyPassDao().pruneOlderThan(cutoff)
+            db.openReasonDao().pruneOlderThan(cutoff)
             prefs.lastPruneEpochDay = epochDay
         }
 
@@ -74,6 +78,7 @@ class UsageTracker(
             )
         }
 
+        val excludedPackages = resolveExcludedPackages()
         val events = usageStatsManager.queryEvents(startOfDayMs, nowMs)
         val event = UsageEvents.Event()
 
@@ -81,7 +86,9 @@ class UsageTracker(
         val totals = mutableMapOf<String, Long>()
         val opens = mutableMapOf<String, Int>()
         var lastForegroundPkg: String? = null
+        var lastNonTransientPkgForOpens: String? = null
         var screenInteractive = powerManager.isInteractive
+        var keyguardUnlocks = 0
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -90,15 +97,23 @@ class UsageTracker(
 
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    activeStarts[pkg] = ts
-                    opens[pkg] = (opens[pkg] ?: 0) + 1
+                    if (pkg !in excludedPackages) {
+                        activeStarts[pkg] = ts
+                        if (pkg != "com.android.systemui" && pkg != lastNonTransientPkgForOpens) {
+                            opens[pkg] = (opens[pkg] ?: 0) + 1
+                            lastNonTransientPkgForOpens = pkg
+                        }
+                    } else if (pkg != "com.android.systemui") {
+                        // Returning to launcher resets the previous app so reopening the same app later counts as an open
+                        lastNonTransientPkgForOpens = null
+                    }
                     lastForegroundPkg = pkg
                 }
 
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
                     val start = activeStarts.remove(pkg)
-                    if (start != null && ts > start) {
+                    if (start != null && ts > start && pkg !in excludedPackages) {
                         totals[pkg] = (totals[pkg] ?: 0L) + (ts - start)
                     }
                     if (lastForegroundPkg == pkg) {
@@ -109,26 +124,29 @@ class UsageTracker(
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> {
                     screenInteractive = false
-                    // Close all active foreground sessions immediately when screen turns off
                     for ((activePkg, start) in activeStarts) {
-                        if (ts > start) {
+                        if (ts > start && activePkg !in excludedPackages) {
                             totals[activePkg] = (totals[activePkg] ?: 0L) + (ts - start)
                         }
                     }
                     activeStarts.clear()
                     lastForegroundPkg = null
+                    lastNonTransientPkgForOpens = null
                 }
 
                 UsageEvents.Event.SCREEN_INTERACTIVE -> {
                     screenInteractive = true
                 }
+
+                UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                    keyguardUnlocks++
+                }
             }
         }
 
-        // Add still-active foreground session only if screen is currently on
         if (screenInteractive) {
             for ((activePkg, start) in activeStarts) {
-                if (nowMs > start) {
+                if (nowMs > start && activePkg !in excludedPackages) {
                     totals[activePkg] = (totals[activePkg] ?: 0L) + (nowMs - start)
                 }
             }
@@ -136,7 +154,7 @@ class UsageTracker(
 
         val pm = context.packageManager
         val entities = totals.entries
-            .filter { it.value > 0L }
+            .filter { it.key !in excludedPackages && it.value > 0L }
             .map { (pkg, ms) ->
                 DailyUsageEntity(
                     epochDay = epochDay,
@@ -148,8 +166,11 @@ class UsageTracker(
             }
         db.dailyUsageDao().upsertAll(entities)
 
-        val stats = db.dailyStatsDao().getForDay(epochDay)
-            ?: DailyStatsEntity(epochDay = epochDay).also { db.dailyStatsDao().upsert(it) }
+        val existingStats = db.dailyStatsDao().getForDay(epochDay) ?: DailyStatsEntity(epochDay = epochDay)
+        val mergedUnlocks = maxOf(existingStats.phoneUnlocks, keyguardUnlocks)
+        if (mergedUnlocks != existingStats.phoneUnlocks || db.dailyStatsDao().getForDay(epochDay) == null) {
+            db.dailyStatsDao().upsert(existingStats.copy(phoneUnlocks = mergedUnlocks))
+        }
 
         val snapshots = entities
             .sortedByDescending { it.foregroundMillis }
@@ -166,16 +187,97 @@ class UsageTracker(
         TodayUsageSummary(
             epochDay = epochDay,
             totalForegroundMillis = snapshots.sumOf { it.foregroundMillis },
-            phoneUnlocks = stats.phoneUnlocks,
+            phoneUnlocks = mergedUnlocks,
             currentForegroundPackage = if (screenInteractive) lastForegroundPkg else null,
             apps = snapshots
         )
+    }
+
+    suspend fun getHourlyUsageToday(): List<Long> = withContext(Dispatchers.IO) {
+        val buckets = LongArray(24)
+        if (!PermissionChecker.hasUsageStatsPermission(context)) {
+            return@withContext buckets.toList()
+        }
+        val zone = ZoneId.systemDefault()
+        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
+        val today = LocalDate.ofEpochDay(epochDay)
+        val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val nowMs = System.currentTimeMillis()
+        val excluded = resolveExcludedPackages()
+
+        val events = usageStatsManager.queryEvents(startOfDayMs, nowMs)
+        val event = UsageEvents.Event()
+        val activeStarts = mutableMapOf<String, Long>()
+        var screenInteractive = powerManager.isInteractive
+
+        fun addInterval(startMs: Long, endMs: Long) {
+            if (endMs <= startMs) return
+            var cursor = startMs
+            while (cursor < endMs) {
+                val zdt = java.time.Instant.ofEpochMilli(cursor).atZone(zone)
+                val hour = zdt.hour.coerceIn(0, 23)
+                val nextHourMs = zdt.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+                    .plusHours(1).toInstant().toEpochMilli()
+                val segEnd = minOf(endMs, nextHourMs)
+                buckets[hour] += (segEnd - cursor).coerceAtLeast(0L)
+                cursor = segEnd
+            }
+        }
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: continue
+            val ts = event.timeStamp
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    if (pkg !in excluded) activeStarts[pkg] = ts
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    val s = activeStarts.remove(pkg)
+                    if (s != null && pkg !in excluded) addInterval(s, ts)
+                }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                    screenInteractive = false
+                    for ((p, s) in activeStarts) {
+                        if (p !in excluded) addInterval(s, ts)
+                    }
+                    activeStarts.clear()
+                }
+                UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                    screenInteractive = true
+                }
+            }
+        }
+        if (screenInteractive) {
+            for ((p, s) in activeStarts) {
+                if (p !in excluded) addInterval(s, nowMs)
+            }
+        }
+        buckets.toList()
     }
 
     suspend fun incrementPhoneUnlock() = withContext(Dispatchers.IO) {
         val epochDay = clockGuard.currentEpochDay()
         val current = db.dailyStatsDao().getForDay(epochDay) ?: DailyStatsEntity(epochDay = epochDay)
         db.dailyStatsDao().upsert(current.copy(phoneUnlocks = current.phoneUnlocks + 1))
+    }
+
+    private fun resolveExcludedPackages(): Set<String> {
+        val set = mutableSetOf(
+            context.packageName,
+            "com.lockout.app",
+            "com.lockout.app.debug",
+            "com.sec.android.app.launcher",
+            "com.android.launcher3",
+            "com.google.android.apps.nexuslauncher",
+            "com.android.systemui"
+        )
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val homeResolve = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        homeResolve?.activityInfo?.packageName?.let { set.add(it) }
+        return set
     }
 
     private fun resolveAppLabel(pm: PackageManager, packageName: String): String {

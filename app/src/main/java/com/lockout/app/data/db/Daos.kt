@@ -164,3 +164,21 @@ interface SessionStateDao {
     @Query("DELETE FROM session_state")
     suspend fun clearAll()
 }
+
+@Dao
+interface OpenReasonDao {
+    @Query("SELECT * FROM open_reasons WHERE epochDay >= :fromEpochDay")
+    suspend fun getSince(fromEpochDay: Long): List<OpenReasonEntity>
+
+    @Query("SELECT * FROM open_reasons WHERE epochDay = :epochDay")
+    suspend fun getForDay(epochDay: Long): List<OpenReasonEntity>
+
+    @Query("SELECT * FROM open_reasons WHERE epochDay = :epochDay AND reason = :reason LIMIT 1")
+    suspend fun getOne(epochDay: Long, reason: String): OpenReasonEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: OpenReasonEntity)
+
+    @Query("DELETE FROM open_reasons WHERE epochDay < :cutoffEpochDay")
+    suspend fun pruneOlderThan(cutoffEpochDay: Long)
+}

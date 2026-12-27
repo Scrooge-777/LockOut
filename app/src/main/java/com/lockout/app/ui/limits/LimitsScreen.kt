@@ -2,45 +2,53 @@ package com.lockout.app.ui.limits
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.lockout.app.ui.components.AppIconImage
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,62 +59,112 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lockout.app.data.db.AppGroupEntity
 import com.lockout.app.data.db.AppGroupMemberCrossRef
 import com.lockout.app.data.db.AppRuleEntity
+import com.lockout.app.domain.AppUsageSnapshot
 import com.lockout.app.domain.NeverLockAllowlist
-import com.lockout.app.domain.RuleChangeDecision
+import com.lockout.app.ui.components.AppIconImage
+import com.lockout.app.ui.components.formatQuietDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
-data class LaunchableApp(
+data class InstalledAppItem(
     val packageName: String,
-    val label: String
+    val label: String,
+    val isSystemApp: Boolean
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LimitsScreen(
     rules: List<AppRuleEntity>,
     groups: List<AppGroupEntity>,
     groupMembers: List<AppGroupMemberCrossRef>,
+    todayApps: List<AppUsageSnapshot>,
+    settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
-    preselectedPackage: String? = null,
-    onSaveRule: suspend (AppRuleEntity) -> RuleChangeDecision,
-    onSaveGroup: suspend (AppGroupEntity, List<String>) -> Unit
+    onInspectApp: (String, String) -> Unit,
+    onQuickSetLimit: suspend (InstalledAppItem, Int) -> Unit,
+    onOpenEditAll: (List<InstalledAppItem>) -> Unit,
+    onBulkSetLimit: suspend (List<InstalledAppItem>, Int) -> Unit,
+    onSaveGroup: suspend (AppGroupEntity, List<String>) -> Unit,
+    bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var installedApps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
-    var editingApp by remember { mutableStateOf<LaunchableApp?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showSystemApps by remember { mutableStateOf(false) }
+    var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+
+    // Multi-select state
+    var selectedPackages by remember { mutableStateOf(setOf<String>()) }
+    var quickMenuApp by remember { mutableStateOf<InstalledAppItem?>(null) }
+    var showBulkLimitDialog by remember { mutableStateOf(false) }
     var showGroupDialog by remember { mutableStateOf(false) }
+    var prefilledGroupName by remember { mutableStateOf("Social") }
+    var prefilledGroupLimit by remember { mutableStateOf("45") }
+    var prefilledGroupPackages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showSettingsDayDetails by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        installedApps = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
-        if (preselectedPackage != null) {
-            val match = installedApps.firstOrNull { it.packageName == preselectedPackage }
-            if (match != null) editingApp = match
-        }
+        installedApps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
     }
 
     val rulesMap = rules.associateBy { it.packageName }
+    val usageMap = todayApps.associateBy { it.packageName }
+
+    val sortedFilteredApps = remember(installedApps, rulesMap, usageMap, searchQuery, showSystemApps) {
+        installedApps
+            .filter { app ->
+                (showSystemApps || !app.isSystemApp) &&
+                    (searchQuery.isBlank() || app.label.contains(searchQuery, ignoreCase = true))
+            }
+            .sortedWith(
+                compareByDescending<InstalledAppItem> { rulesMap[it.packageName]?.isEnabled == true && rulesMap[it.packageName]?.dailyLimitMinutes != null }
+                    .thenByDescending { usageMap[it.packageName]?.foregroundMillis ?: 0L }
+                    .thenBy { it.label.lowercase() }
+            )
+    }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("Limits & Groups") })
+            LargeTopAppBar(
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
+                title = { Text("Limits", style = MaterialTheme.typography.headlineMedium) }
+            )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (selectedTab == 1) {
-                FloatingActionButton(onClick = { showGroupDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Group")
+                FloatingActionButton(
+                    onClick = {
+                        prefilledGroupName = "Social"
+                        prefilledGroupLimit = "45"
+                        prefilledGroupPackages = emptyList()
+                        showGroupDialog = true
+                    },
+                    modifier = Modifier.padding(bottom = bottomPadding.calculateBottomPadding())
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add group")
                 }
             }
         }
@@ -114,105 +172,219 @@ fun LimitsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
+            if (selectedPackages.isNotEmpty()) {
+                // Multi-select contextual action bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("${selectedPackages.size} selected", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { showBulkLimitDialog = true }) { Text("Set limit") }
+                        TextButton(onClick = {
+                            prefilledGroupName = "Custom"
+                            prefilledGroupLimit = "45"
+                            prefilledGroupPackages = selectedPackages.toList()
+                            showGroupDialog = true
+                        }) { Text("Group") }
+                        TextButton(onClick = { selectedPackages = emptySet() }) { Text("Cancel") }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AssistChip(
+                        onClick = { showSettingsDayDetails = true },
+                        label = {
+                            val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                            Text(
+                                text = if (isSettingsDay) "Settings day today ($dayName)"
+                                else "Locked until $dayName",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    )
+                    TextButton(onClick = { onOpenEditAll(sortedFilteredApps) }) {
+                        Text("Edit all limits")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search apps") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.background
+            ) {
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Apps") })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Groups") })
             }
 
             if (selectedTab == 0) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = 16.dp,
+                        bottom = bottomPadding.calculateBottomPadding() + 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = if (isSettingsDay) "Settings Day: You can tighten or loosen limits (looser limits apply tomorrow)."
-                                    else "Locked Day: You can add or tighten limits anytime. Loosening is locked until Settings Day.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "Note: Samsung Secure Folder & Dual Apps run in isolated Android profiles; apps inside Secure Folder cannot be tracked from outside.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text("Show system apps", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
                         }
                     }
 
-                    items(installedApps, key = { it.packageName }) { appItem ->
+                    items(sortedFilteredApps, key = { it.packageName }) { appItem ->
                         val rule = rulesMap[appItem.packageName]
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        val usedMs = usageMap[appItem.packageName]?.foregroundMillis ?: 0L
+                        val isSelected = appItem.packageName in selectedPackages
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selectedPackages.isNotEmpty()) {
+                                            selectedPackages = if (isSelected) selectedPackages - appItem.packageName
+                                            else selectedPackages + appItem.packageName
+                                        } else {
+                                            onInspectApp(appItem.packageName, appItem.label)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (selectedPackages.isNotEmpty()) {
+                                            selectedPackages = if (isSelected) selectedPackages - appItem.packageName
+                                            else selectedPackages + appItem.packageName
+                                        } else {
+                                            quickMenuApp = appItem
+                                        }
+                                    }
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                AppIconImage(
-                                    packageName = appItem.packageName,
-                                    contentDescription = appItem.label,
-                                    size = 32.dp
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 10.dp)
                                 )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = appItem.label, style = MaterialTheme.typography.titleSmall)
-                                    val desc = buildRuleSummary(rule)
-                                    Text(
-                                        text = desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { editingApp = appItem }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit limit")
-                                }
+                            }
+                            AppIconImage(packageName = appItem.packageName, contentDescription = appItem.label, size = 36.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = appItem.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildRuleCaption(rule, usedMs),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surface)
                     }
                 }
             } else {
                 val membersByGroup = groupMembers.groupBy { it.groupId }
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = 16.dp,
+                        bottom = bottomPadding.calculateBottomPadding() + 88.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // Ready-made groups: Social, Video, Games
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Ready-made groups", style = MaterialTheme.typography.titleLarge)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("Social", "Video", "Games").forEach { presetName ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            prefilledGroupName = presetName
+                                            prefilledGroupLimit = "45"
+                                            prefilledGroupPackages = matchReadyMadePackages(presetName, installedApps)
+                                            showGroupDialog = true
+                                        },
+                                        label = { Text("+ $presetName") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (groups.isEmpty()) {
                         item {
                             Text(
-                                text = "No groups yet. Tap + to create a shared limit group (e.g. Social).",
-                                style = MaterialTheme.typography.bodyMedium
+                                text = "Tap a ready-made group above or + to create one.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
                         items(groups, key = { it.groupId }) { grp ->
                             val count = membersByGroup[grp.groupId]?.size ?: 0
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(text = grp.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        text = "Shared limit: ${grp.sharedDailyLimitMinutes}m/day · $count apps",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(grp.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "${grp.sharedDailyLimitMinutes}m shared daily · $count apps",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surface)
                         }
                     }
                 }
@@ -220,39 +392,109 @@ fun LimitsScreen(
         }
     }
 
-    editingApp?.let { target ->
-        EditAppRuleDialog(
-            app = target,
-            existing = rulesMap[target.packageName],
-            onDismiss = { editingApp = null },
-            onSave = { proposed ->
-                editingApp = null
-                scope.launch {
-                    when (onSaveRule(proposed)) {
-                        RuleChangeDecision.APPLY_NOW ->
-                            snackbarHostState.showSnackbar("Limit saved for ${target.label}")
-                        RuleChangeDecision.QUEUE_FOR_TOMORROW ->
-                            snackbarHostState.showSnackbar("Looser limit queued to apply tomorrow")
-                        RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY ->
-                            snackbarHostState.showSnackbar("Loosening limits is only allowed on Settings Day")
+    quickMenuApp?.let { target ->
+        AlertDialog(
+            onDismissRequest = { quickMenuApp = null },
+            title = { Text(target.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15 to "15m", 30 to "30m", 60 to "1h").forEach { (mins, lbl) ->
+                            OutlinedButton(
+                                onClick = {
+                                    quickMenuApp = null
+                                    scope.launch { onQuickSetLimit(target, mins) }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(lbl) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                quickMenuApp = null
+                                onInspectApp(target.packageName, target.label)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Custom") }
+                        TextButton(
+                            onClick = {
+                                selectedPackages = selectedPackages + target.packageName
+                                quickMenuApp = null
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Multi-select") }
                     }
                 }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { quickMenuApp = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showSettingsDayDetails) {
+        val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        AlertDialog(
+            onDismissRequest = { showSettingsDayDetails = false },
+            title = { Text("Settings day: $dayName") },
+            text = {
+                Text(
+                    if (isSettingsDay) "Today is your Settings day. You can loosen or remove limits, and those changes will take effect tomorrow."
+                    else "Adding or tightening limits is allowed anytime. Loosening or removing limits is locked until $dayName."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettingsDayDetails = false }) { Text("OK") }
+            }
+        )
+    }
+
+    if (showBulkLimitDialog) {
+        var bulkMin by remember { mutableStateOf("30") }
+        AlertDialog(
+            onDismissRequest = { showBulkLimitDialog = false },
+            title = { Text("Set limit for ${selectedPackages.size} apps") },
+            text = {
+                OutlinedTextField(
+                    value = bulkMin,
+                    onValueChange = { bulkMin = it.filter(Char::isDigit) },
+                    label = { Text("Daily limit (minutes)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val m = bulkMin.toIntOrNull() ?: 30
+                    val targets = installedApps.filter { it.packageName in selectedPackages }
+                    showBulkLimitDialog = false
+                    selectedPackages = emptySet()
+                    scope.launch { onBulkSetLimit(targets, m) }
+                }) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkLimitDialog = false }) { Text("Cancel") }
             }
         )
     }
 
     if (showGroupDialog) {
         CreateGroupDialog(
-            installedApps = installedApps,
+            initialName = prefilledGroupName,
+            initialLimit = prefilledGroupLimit,
+            initialSelected = prefilledGroupPackages.toSet(),
+            installedApps = installedApps.filter { !it.isSystemApp },
             onDismiss = { showGroupDialog = false },
             onCreate = { name, limitMin, selectedPkgs ->
                 showGroupDialog = false
+                selectedPackages = emptySet()
                 scope.launch {
                     onSaveGroup(
                         AppGroupEntity(name = name, sharedDailyLimitMinutes = limitMin),
                         selectedPkgs
                     )
-                    snackbarHostState.showSnackbar("Group \"$name\" saved")
                 }
             }
         )
@@ -260,119 +502,21 @@ fun LimitsScreen(
 }
 
 @Composable
-private fun EditAppRuleDialog(
-    app: LaunchableApp,
-    existing: AppRuleEntity?,
-    onDismiss: () -> Unit,
-    onSave: (AppRuleEntity) -> Unit
-) {
-    var dailyMin by remember { mutableStateOf(existing?.dailyLimitMinutes?.toString() ?: "") }
-    var openLimit by remember { mutableStateOf(existing?.dailyOpenLimit?.toString() ?: "") }
-    var sessionMin by remember { mutableStateOf(existing?.sessionLimitMinutes?.toString() ?: "") }
-    var cooldownMin by remember { mutableStateOf(existing?.sessionCooldownMinutes?.toString() ?: "") }
-    var domains by remember { mutableStateOf(existing?.blockedDomainsCsv ?: "") }
-    var bedtime by remember { mutableStateOf(existing?.bedtimeEnabled ?: false) }
-    var enabled by remember { mutableStateOf(existing?.isEnabled ?: true) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(app.label) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = dailyMin,
-                    onValueChange = { dailyMin = it.filter(Char::isDigit) },
-                    label = { Text("Daily time limit (minutes)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = openLimit,
-                    onValueChange = { openLimit = it.filter(Char::isDigit) },
-                    label = { Text("Daily open limit (count)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sessionMin,
-                        onValueChange = { sessionMin = it.filter(Char::isDigit) },
-                        label = { Text("Sitting (m)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = cooldownMin,
-                        onValueChange = { cooldownMin = it.filter(Char::isDigit) },
-                        label = { Text("Cooldown (m)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = domains,
-                    onValueChange = { domains = it },
-                    label = { Text("Blocked domains (e.g. instagram.com)") },
-                    singleLine = true
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Bedtime block")
-                    Switch(checked = bedtime, onCheckedChange = { bedtime = it })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Rule enabled")
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onSave(
-                    AppRuleEntity(
-                        packageName = app.packageName,
-                        appLabel = app.label,
-                        dailyLimitMinutes = dailyMin.toIntOrNull(),
-                        dailyOpenLimit = openLimit.toIntOrNull(),
-                        sessionLimitMinutes = sessionMin.toIntOrNull(),
-                        sessionCooldownMinutes = cooldownMin.toIntOrNull(),
-                        bedtimeEnabled = bedtime,
-                        blockedDomainsCsv = domains.trim(),
-                        isEnabled = enabled
-                    )
-                )
-            }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
 private fun CreateGroupDialog(
-    installedApps: List<LaunchableApp>,
+    initialName: String,
+    initialLimit: String,
+    initialSelected: Set<String>,
+    installedApps: List<InstalledAppItem>,
     onDismiss: () -> Unit,
     onCreate: (String, Int, List<String>) -> Unit
 ) {
-    var name by remember { mutableStateOf("Social") }
-    var limitMin by remember { mutableStateOf("45") }
-    var selected by remember { mutableStateOf(setOf<String>()) }
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var limitMin by remember(initialLimit) { mutableStateOf(initialLimit) }
+    var selected by remember(initialSelected) { mutableStateOf(initialSelected) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New App Group") },
+        title = { Text("Confirm group") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -384,11 +528,10 @@ private fun CreateGroupDialog(
                 OutlinedTextField(
                     value = limitMin,
                     onValueChange = { limitMin = it.filter(Char::isDigit) },
-                    label = { Text("Shared daily limit (minutes)") },
+                    label = { Text("Shared daily limit (min)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
-                Text("Select apps:", style = MaterialTheme.typography.labelMedium)
                 LazyColumn(modifier = Modifier.height(180.dp)) {
                     items(installedApps, key = { it.packageName }) { app ->
                         Row(
@@ -415,7 +558,7 @@ private fun CreateGroupDialog(
                         onCreate(name.trim(), m, selected.toList())
                     }
                 }
-            ) { Text("Create") }
+            ) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -423,19 +566,32 @@ private fun CreateGroupDialog(
     )
 }
 
-private fun buildRuleSummary(rule: AppRuleEntity?): String {
-    if (rule == null || !rule.isEnabled) return "No limit set"
-    val parts = buildList {
-        rule.dailyLimitMinutes?.let { add("${it}m/day") }
-        rule.dailyOpenLimit?.let { add("$it opens") }
-        rule.sessionLimitMinutes?.let { add("${it}m sitting") }
-        if (rule.bedtimeEnabled) add("Bedtime")
-        if (rule.blockedDomainsCsv.isNotBlank()) add("Web")
+private fun matchReadyMadePackages(category: String, apps: List<InstalledAppItem>): List<String> {
+    val keywords = when (category) {
+        "Social" -> listOf("instagram", "facebook", "twitter", "x.com", "musically", "tiktok", "snapchat", "reddit", "discord", "threads", "linkedin")
+        "Video" -> listOf("youtube", "netflix", "prime", "disney", "hotstar", "twitch", "vimeo", "vlc", "mxplayer")
+        else -> listOf("game", "pubg", "bgmi", "roblox", "minecraft", "clash", "brawl", "chess", "candy")
     }
-    return if (parts.isEmpty()) "No limit set" else parts.joinToString(" · ")
+    return apps.filter { app ->
+        val hay = "${app.packageName} ${app.label}".lowercase()
+        keywords.any { kw -> kw in hay }
+    }.map { it.packageName }
 }
 
-private fun loadLaunchableApps(context: Context): List<LaunchableApp> {
+private fun buildRuleCaption(rule: AppRuleEntity?, usedMs: Long): String {
+    val parts = buildList {
+        if (usedMs > 0L) add("Today ${formatQuietDuration(usedMs)}")
+        if (rule != null && rule.isEnabled) {
+            rule.dailyLimitMinutes?.let { add("${it}m limit") }
+            rule.dailyOpenLimit?.let { add("$it opens") }
+            if (rule.bedtimeEnabled) add("Bedtime")
+            if (rule.blockedDomainsCsv.isNotBlank()) add("Web")
+        }
+    }
+    return if (parts.isEmpty()) "No limit" else parts.joinToString(" · ")
+}
+
+private fun loadInstalledApps(context: Context): List<InstalledAppItem> {
     val pm = context.packageManager
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -448,9 +604,12 @@ private fun loadLaunchableApps(context: Context): List<LaunchableApp> {
         .mapNotNull { ri ->
             val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
             if (NeverLockAllowlist.isNeverLock(context, pkg)) return@mapNotNull null
-            LaunchableApp(
+            val appInfo = ri.activityInfo?.applicationInfo
+            val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            InstalledAppItem(
                 packageName = pkg,
-                label = ri.loadLabel(pm).toString()
+                label = ri.loadLabel(pm).toString(),
+                isSystemApp = isSystem
             )
         }
         .distinctBy { it.packageName }

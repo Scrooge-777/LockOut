@@ -78,7 +78,7 @@ class AppPrefs(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_MATERIAL_YOU, value).apply()
 
     var accentColorArgb: Long
-        get() = prefs.getLong(KEY_ACCENT_COLOR, 0xFF7C9CFFL)
+        get() = prefs.getLong(KEY_ACCENT_COLOR, 0xFFC8FF4DL)
         set(value) = prefs.edit().putLong(KEY_ACCENT_COLOR, value).apply()
 
     // Debug-only temporary unlock
@@ -94,6 +94,23 @@ class AppPrefs(context: Context) {
     var lastWeeklyReportEpochDay: Long
         get() = prefs.getLong(KEY_LAST_WEEKLY_REPORT_DAY, -1L)
         set(value) = prefs.edit().putLong(KEY_LAST_WEEKLY_REPORT_DAY, value).apply()
+
+    // New options: Pause before opening, Ask why, Protection check
+    var pauseBeforeOpenEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PAUSE_BEFORE_OPEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_PAUSE_BEFORE_OPEN, value).apply()
+
+    var pauseDurationSeconds: Int
+        get() = prefs.getInt(KEY_PAUSE_DURATION_SEC, 6).coerceIn(3, 60)
+        set(value) = prefs.edit().putInt(KEY_PAUSE_DURATION_SEC, value.coerceIn(3, 60)).apply()
+
+    var askWhyEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ASK_WHY, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASK_WHY, value).apply()
+
+    var protectionCheckEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PROTECTION_CHECK, true)
+        set(value) = prefs.edit().putBoolean(KEY_PROTECTION_CHECK, value).apply()
 
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
@@ -114,5 +131,9 @@ class AppPrefs(context: Context) {
         private const val KEY_DEBUG_UNLOCK_UNTIL = "debug_unlock_until"
         private const val KEY_LAST_DAILY_REPORT_DAY = "last_daily_report_day"
         private const val KEY_LAST_WEEKLY_REPORT_DAY = "last_weekly_report_day"
+        private const val KEY_PAUSE_BEFORE_OPEN = "pause_before_open"
+        private const val KEY_PAUSE_DURATION_SEC = "pause_duration_sec"
+        private const val KEY_ASK_WHY = "ask_why"
+        private const val KEY_PROTECTION_CHECK = "protection_check"
     }
 }
