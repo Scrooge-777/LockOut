@@ -96,6 +96,15 @@ fun QuietRingChart(
     }
 }
 
+private object AppIconCache {
+    private val cache = android.util.LruCache<String, ImageBitmap>(80)
+
+    fun get(packageName: String): ImageBitmap? = cache.get(packageName)
+    fun put(packageName: String, bitmap: ImageBitmap) {
+        cache.put(packageName, bitmap)
+    }
+}
+
 @Composable
 fun AppIconImage(
     packageName: String,
@@ -104,9 +113,9 @@ fun AppIconImage(
 ) {
     val context = LocalContext.current
     val bitmap: ImageBitmap? = remember(packageName) {
-        runCatching {
+        AppIconCache.get(packageName) ?: runCatching {
             val drawable = context.packageManager.getApplicationIcon(packageName)
-            drawableToBitmap(drawable).asImageBitmap()
+            drawableToBitmap(drawable).asImageBitmap().also { AppIconCache.put(packageName, it) }
         }.getOrNull()
     }
 

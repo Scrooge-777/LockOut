@@ -14,13 +14,18 @@ object NeverLockAllowlist {
         // LockOut itself
         "com.lockout.app",
         "com.lockout.app.debug",
-        // Phone / Dialer & Emergency
+        // Phone / Dialer, In-Call & Emergency
         "com.android.dialer",
         "com.google.android.dialer",
         "com.samsung.android.dialer",
+        "com.android.incallui",
+        "com.samsung.android.incallui",
         "com.android.phone",
         "com.android.server.telecom",
         "com.android.emergency",
+        // System Settings (never lock the whole Settings app)
+        "com.android.settings",
+        "com.samsung.android.settings",
         // Messages
         "com.google.android.apps.messaging",
         "com.samsung.android.messaging",
@@ -35,8 +40,7 @@ object NeverLockAllowlist {
         "com.phonepe.app",
         "net.one97.paytm",
         "in.org.npci.upiapp",                     // BHIM
-        "com.dreamplug.androidapp",               // CRED
-        "in.amazon.mShop.android.shopping"        // Optional? Keep UPI apps; remove shopping if user wants
+        "com.dreamplug.androidapp"                // CRED
     )
 
     private val strictPaymentPackages = setOf(

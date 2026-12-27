@@ -277,6 +277,40 @@ fun StatsScreen(
                 }
             }
 
+            // Weekly Report summary card in Week view
+            if (mode == 1) {
+                item {
+                    val topReason = overview?.openReasonsWeek.orEmpty().maxByOrNull { it.value }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Weekly report", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Screen time: ${formatQuietDuration(overview?.weeklyTotalForegroundMillis ?: 0L)} · Unlocks: ${overview?.weeklyUnlocks ?: 0}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Time saved: ${formatQuietDuration(overview?.weeklyTimeSavedMillis ?: 0L)} · Streak: ${formatDayCount(streakDays)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (topReason != null && topReason.value > 0) {
+                            Text(
+                                text = "Top reason for opening: ${topReason.key} (${topReason.value})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             // Open reasons totals (Ask why)
             val reasonMap = if (mode == 0) overview?.openReasonsToday.orEmpty() else overview?.openReasonsWeek.orEmpty()
             if (reasonMap.isNotEmpty()) {

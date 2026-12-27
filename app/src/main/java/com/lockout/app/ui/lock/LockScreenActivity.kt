@@ -25,11 +25,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,6 +80,15 @@ class LockScreenActivity : ComponentActivity() {
             ) {
                 val scope = rememberCoroutineScope()
                 var passUsed by remember { mutableStateOf(false) }
+                var liveCountdownText by remember { mutableStateOf(unlockInfo) }
+
+                LaunchedEffect(unlockInfo) {
+                    while (true) {
+                        val computed = computeLiveUnlockCountdown(unlockInfo)
+                        liveCountdownText = computed ?: unlockInfo
+                        delay(1000L)
+                    }
+                }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -104,7 +118,7 @@ class LockScreenActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(8.dp))
                         RollingTimeText(
-                            text = unlockInfo,
+                            text = liveCountdownText,
                             style = MaterialTheme.typography.displayLarge.copy(
                                 fontSize = 40.sp,
                                 fontWeight = FontWeight.Bold
@@ -167,6 +181,34 @@ class LockScreenActivity : ComponentActivity() {
         }
         startActivity(home)
         finish()
+    }
+
+    private fun computeLiveUnlockCountdown(rawInfo: String): String? {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val targetMs: Long = when {
+            rawInfo.contains("midnight", ignoreCase = true) -> {
+                LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            }
+            rawInfo.startsWith("Unlocks at ") -> {
+                val hhmm = rawInfo.removePrefix("Unlocks at ").trim()
+                val parts = hhmm.split(":")
+                if (parts.size != 2) return null
+                val h = parts[0].toIntOrNull() ?: return null
+                val m = parts[1].toIntOrNull() ?: return null
+                var target = LocalDate.now(zone).atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
+                if (target <= now) {
+                    target = LocalDate.now(zone).plusDays(1).atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
+                }
+                target
+            }
+            else -> return null
+        }
+        val diffSec = ((targetMs - now) / 1000L).coerceAtLeast(0L)
+        val hours = diffSec / 3600L
+        val mins = (diffSec % 3600L) / 60L
+        val secs = diffSec % 60L
+        return String.format("%02d:%02d:%02d", hours, mins, secs)
     }
 
     companion object {

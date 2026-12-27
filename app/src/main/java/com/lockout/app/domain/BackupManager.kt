@@ -49,6 +49,11 @@ object BackupManager {
                 put("bedtimeEnabled", r.bedtimeEnabled)
                 put("blockedDomainsCsv", r.blockedDomainsCsv)
                 put("isEnabled", r.isEnabled)
+                put("autoReduceEnabled", r.autoReduceEnabled)
+                put("autoReduceStepMinutes", r.autoReduceStepMinutes)
+                put("autoReduceFrequency", r.autoReduceFrequency)
+                put("autoReduceMinMinutes", r.autoReduceMinMinutes)
+                put("autoReduceNextEpochDay", r.autoReduceNextEpochDay ?: JSONObject.NULL)
             })
         }
         root.put("rules", rulesArr)
@@ -62,6 +67,11 @@ object BackupManager {
                 put("name", g.name)
                 put("sharedDailyLimitMinutes", g.sharedDailyLimitMinutes)
                 put("isEnabled", g.isEnabled)
+                put("autoReduceEnabled", g.autoReduceEnabled)
+                put("autoReduceStepMinutes", g.autoReduceStepMinutes)
+                put("autoReduceFrequency", g.autoReduceFrequency)
+                put("autoReduceMinMinutes", g.autoReduceMinMinutes)
+                put("autoReduceNextEpochDay", g.autoReduceNextEpochDay ?: JSONObject.NULL)
                 put("members", memberPkgs)
             })
         }
@@ -78,20 +88,6 @@ object BackupManager {
                 require(version == SCHEMA_VERSION) { "Unsupported backup version: $version" }
 
                 val settings = root.getJSONObject("settings")
-                prefs.settingsDayOfWeek = DayOfWeek.valueOf(settings.getString("settingsDayOfWeek"))
-                prefs.bedtimeEnabled = settings.getBoolean("bedtimeEnabled")
-                prefs.bedtimeStartMinute = settings.getInt("bedtimeStartMinute")
-                prefs.bedtimeEndMinute = settings.getInt("bedtimeEndMinute")
-                prefs.autoLimitsEnabled = settings.getBoolean("autoLimitsEnabled")
-                prefs.autoLimitCutPercent = settings.getInt("autoLimitCutPercent")
-                prefs.themeMode = ThemeMode.valueOf(settings.optString("themeMode", ThemeMode.SYSTEM.name))
-                prefs.useMaterialYou = settings.optBoolean("useMaterialYou", false)
-                prefs.accentColorArgb = settings.optLong("accentColorArgb", 0xFFC8FF4DL)
-                prefs.pauseBeforeOpenEnabled = settings.optBoolean("pauseBeforeOpenEnabled", false)
-                prefs.pauseDurationSeconds = settings.optInt("pauseDurationSeconds", 6)
-                prefs.askWhyEnabled = settings.optBoolean("askWhyEnabled", false)
-                prefs.protectionCheckEnabled = settings.optBoolean("protectionCheckEnabled", true)
-
                 val rulesArr = root.getJSONArray("rules")
                 val importedRules = mutableListOf<AppRuleEntity>()
                 for (i in 0 until rulesArr.length()) {
@@ -106,34 +102,60 @@ object BackupManager {
                             sessionCooldownMinutes = if (o.isNull("sessionCooldownMinutes")) null else o.getInt("sessionCooldownMinutes"),
                             bedtimeEnabled = o.optBoolean("bedtimeEnabled", false),
                             blockedDomainsCsv = o.optString("blockedDomainsCsv", ""),
-                            isEnabled = o.optBoolean("isEnabled", true)
+                            isEnabled = o.optBoolean("isEnabled", true),
+                            autoReduceEnabled = o.optBoolean("autoReduceEnabled", false),
+                            autoReduceStepMinutes = o.optInt("autoReduceStepMinutes", 5),
+                            autoReduceFrequency = o.optString("autoReduceFrequency", "WEEKLY"),
+                            autoReduceMinMinutes = o.optInt("autoReduceMinMinutes", 15),
+                            autoReduceNextEpochDay = if (o.has("autoReduceNextEpochDay") && !o.isNull("autoReduceNextEpochDay")) o.getLong("autoReduceNextEpochDay") else null
                         )
                     )
                 }
+
+                // Parse & validate ALL groups before modifying the database
+                val groupsArr = root.getJSONArray("groups")
+                val parsedGroups = mutableListOf<Pair<AppGroupEntity, List<String>>>()
+                for (i in 0 until groupsArr.length()) {
+                    val gObj = groupsArr.getJSONObject(i)
+                    val group = AppGroupEntity(
+                        name = gObj.getString("name"),
+                        sharedDailyLimitMinutes = gObj.getInt("sharedDailyLimitMinutes"),
+                        isEnabled = gObj.optBoolean("isEnabled", true),
+                        autoReduceEnabled = gObj.optBoolean("autoReduceEnabled", false),
+                        autoReduceStepMinutes = gObj.optInt("autoReduceStepMinutes", 5),
+                        autoReduceFrequency = gObj.optString("autoReduceFrequency", "WEEKLY"),
+                        autoReduceMinMinutes = gObj.optInt("autoReduceMinMinutes", 15),
+                        autoReduceNextEpochDay = if (gObj.has("autoReduceNextEpochDay") && !gObj.isNull("autoReduceNextEpochDay")) gObj.getLong("autoReduceNextEpochDay") else null
+                    )
+                    val membersArr = gObj.getJSONArray("members")
+                    val members = (0 until membersArr.length()).map { membersArr.getString(it) }
+                    parsedGroups.add(group to members)
+                }
+
+                // Only apply settings & DB writes after full JSON validation succeeds
+                prefs.settingsDayOfWeek = DayOfWeek.valueOf(settings.getString("settingsDayOfWeek"))
+                prefs.bedtimeEnabled = settings.getBoolean("bedtimeEnabled")
+                prefs.bedtimeStartMinute = settings.getInt("bedtimeStartMinute")
+                prefs.bedtimeEndMinute = settings.getInt("bedtimeEndMinute")
+                prefs.autoLimitsEnabled = settings.getBoolean("autoLimitsEnabled")
+                prefs.autoLimitCutPercent = settings.getInt("autoLimitCutPercent")
+                prefs.themeMode = ThemeMode.valueOf(settings.optString("themeMode", ThemeMode.SYSTEM.name))
+                prefs.useMaterialYou = settings.optBoolean("useMaterialYou", false)
+                prefs.accentColorArgb = settings.optLong("accentColorArgb", 0xFFC8FF4DL)
+                prefs.pauseBeforeOpenEnabled = settings.optBoolean("pauseBeforeOpenEnabled", false)
+                prefs.pauseDurationSeconds = settings.optInt("pauseDurationSeconds", 6)
+                prefs.askWhyEnabled = settings.optBoolean("askWhyEnabled", false)
+                prefs.protectionCheckEnabled = settings.optBoolean("protectionCheckEnabled", true)
 
                 db.appRuleDao().deleteAll()
                 db.appRuleDao().upsertAll(importedRules)
 
                 db.appGroupDao().deleteAllMembers()
                 db.appGroupDao().deleteAllGroups()
-                val groupsArr = root.getJSONArray("groups")
-                for (i in 0 until groupsArr.length()) {
-                    val gObj = groupsArr.getJSONObject(i)
-                    val newId = db.appGroupDao().upsertGroup(
-                        AppGroupEntity(
-                            name = gObj.getString("name"),
-                            sharedDailyLimitMinutes = gObj.getInt("sharedDailyLimitMinutes"),
-                            isEnabled = gObj.optBoolean("isEnabled", true)
-                        )
-                    )
-                    val membersArr = gObj.getJSONArray("members")
-                    for (j in 0 until membersArr.length()) {
-                        db.appGroupDao().upsertMember(
-                            AppGroupMemberCrossRef(
-                                groupId = newId,
-                                packageName = membersArr.getString(j)
-                            )
-                        )
+                for ((group, members) in parsedGroups) {
+                    val newId = db.appGroupDao().upsertGroup(group)
+                    for (pkg in members) {
+                        db.appGroupDao().upsertMember(AppGroupMemberCrossRef(groupId = newId, packageName = pkg))
                     }
                 }
             }

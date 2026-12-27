@@ -91,6 +91,18 @@ object NotificationHelper {
         nm.notify(("warn_$packageName").hashCode(), n)
     }
 
+    fun showAutoReduceTomorrow(context: Context, name: String, newLimitMinutes: Int, key: String) {
+        ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val n = NotificationCompat.Builder(context, CHANNEL_REPORTS)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("$name limit reduces tomorrow")
+            .setContentText("At midnight, $name drops to ${newLimitMinutes}m/day.")
+            .setAutoCancel(true)
+            .build()
+        nm.notify(("ar_$key").hashCode(), n)
+    }
+
     fun showNewAppPrompt(context: Context, appLabel: String, packageName: String) {
         ensureChannels(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

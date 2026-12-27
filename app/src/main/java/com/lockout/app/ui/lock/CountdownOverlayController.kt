@@ -1,8 +1,11 @@
 package com.lockout.app.ui.lock
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -12,24 +15,30 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.lockout.app.ui.components.areAnimationsRemoved
 
 /**
- * Displays a 30-second countdown pill that pulses once per second and vibrates
- * lightly during the final 5 seconds.
+ * Displays a 30-second countdown pill with an animated draining ring that
+ * shifts lime -> amber -> red, pulses once per second, and vibrates lightly
+ * during the final 5 seconds.
  */
 class CountdownOverlayController(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var bannerView: TextView? = null
+    private var containerView: LinearLayout? = null
+    private var ringView: OverlayRingView? = null
+    private var labelView: TextView? = null
     private var lastSecond = -1
 
     fun showOrUpdate(appLabel: String, secondsLeft: Int) {
         if (!Settings.canDrawOverlays(context)) return
         mainHandler.post {
-            val view = bannerView ?: createBanner().also { created ->
+            if (containerView == null) {
+                val created = buildOverlay()
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -44,18 +53,22 @@ class CountdownOverlayController(private val context: Context) {
                 }
                 runCatching {
                     windowManager.addView(created, params)
-                    bannerView = created
+                    containerView = created
                 }
             }
-            view.text = "$appLabel locks in ${secondsLeft}s"
+
+            val progress = (secondsLeft / 30f).coerceIn(0f, 1f)
+            ringView?.updateProgress(progress)
+            labelView?.text = "$appLabel locks in ${secondsLeft}s"
 
             if (secondsLeft != lastSecond) {
                 lastSecond = secondsLeft
-                if (!areAnimationsRemoved(context)) {
+                val view = containerView
+                if (view != null && !areAnimationsRemoved(context)) {
                     view.animate().cancel()
-                    view.scaleX = 1.07f
-                    view.scaleY = 1.07f
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(240L).start()
+                    view.scaleX = 1.06f
+                    view.scaleY = 1.06f
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(220L).start()
                 }
                 if (secondsLeft in 1..5) {
                     vibrateLightly()
@@ -67,9 +80,37 @@ class CountdownOverlayController(private val context: Context) {
     fun dismiss() {
         lastSecond = -1
         mainHandler.post {
-            val v = bannerView ?: return@post
+            val v = containerView ?: return@post
             runCatching { windowManager.removeView(v) }
-            bannerView = null
+            containerView = null
+            ringView = null
+            labelView = null
+        }
+    }
+
+    private fun buildOverlay(): LinearLayout {
+        val density = context.resources.displayMetrics.density
+        val ring = OverlayRingView(context).also { ringView = it }
+        val text = TextView(context).apply {
+            setTextColor(Color.parseColor("#F4F5FF"))
+            textSize = 14f
+            setPadding((10 * density).toInt(), 0, 0, 0)
+        }.also { labelView = it }
+
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val padH = (16 * density).toInt()
+            val padV = (10 * density).toInt()
+            setPadding(padH, padV, padH, padV)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#EE15172A"))
+                cornerRadius = 48 * density
+                setStroke((1 * density).toInt(), Color.parseColor("#2A2D47"))
+            }
+            val ringPx = (24 * density).toInt()
+            addView(ring, LinearLayout.LayoutParams(ringPx, ringPx))
+            addView(text)
         }
     }
 
@@ -91,15 +132,38 @@ class CountdownOverlayController(private val context: Context) {
         }
     }
 
-    private fun createBanner(): TextView {
-        return TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            setPadding(44, 24, 44, 24)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF6B6B"))
-                cornerRadius = 56f
+    private class OverlayRingView(context: Context) : View(context) {
+        private var progress = 1f
+        private val rect = RectF()
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#2A2D47")
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            color = Color.parseColor("#C8FF4D")
+        }
+
+        fun updateProgress(value: Float) {
+            progress = value.coerceIn(0f, 1f)
+            arcPaint.color = when {
+                progress > 0.5f -> Color.parseColor("#C8FF4D")
+                progress > 0.2f -> Color.parseColor("#FFC65C")
+                else -> Color.parseColor("#FF6B7A")
             }
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val stroke = width * 0.16f
+            trackPaint.strokeWidth = stroke
+            arcPaint.strokeWidth = stroke
+            val half = stroke / 2f
+            rect.set(half, half, width - half, height - half)
+            canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+            canvas.drawArc(rect, -90f, 360f * progress, false, arcPaint)
         }
     }
 }

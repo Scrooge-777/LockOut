@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.lockout.app.LockOutApp
 import com.lockout.app.domain.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class BootAndPackageReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -15,6 +18,23 @@ class BootAndPackageReceiver : BroadcastReceiver() {
 
         when (action) {
             Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            "com.htc.intent.action.QUICKBOOT_POWERON" -> {
+                app.clockGuard.currentEpochDay()
+                app.prefs.debugUnlockAllUntilElapsedMs = 0L
+                CoroutineScope(Dispatchers.IO).launch {
+                    for (st in app.database.sessionStateDao().getAll()) {
+                        app.database.sessionStateDao().upsert(
+                            st.copy(sittingStartElapsedMs = 0L, cooldownUntilElapsedMs = 0L)
+                        )
+                    }
+                }
+                if (app.prefs.onboardingCompleted) {
+                    MonitorForegroundService.start(context)
+                }
+            }
+
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 app.clockGuard.currentEpochDay()
                 if (app.prefs.onboardingCompleted) {

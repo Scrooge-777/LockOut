@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lockout.app.data.db.AppGroupMemberCrossRef
 import com.lockout.app.data.db.AppRuleEntity
+import com.lockout.app.data.db.LimitHistoryEntity
 import com.lockout.app.domain.BackupManager
 import com.lockout.app.domain.DailyBarPoint
 import com.lockout.app.domain.PermissionChecker
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 var inspectedBars by remember { mutableStateOf<List<DailyBarPoint>>(emptyList()) }
+                var inspectedHistory by remember { mutableStateOf<List<LimitHistoryEntity>>(emptyList()) }
 
                 var permissions by remember { mutableStateOf(PermissionChecker.inspect(this)) }
                 var settingsDay by remember { mutableStateOf(app.prefs.settingsDayOfWeek) }
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
                     scope.launch {
                         val epochDay = app.clockGuard.currentEpochDay()
                         inspectedBars = StatsCalculator.getApp7DayBars(app.database, pkg, epochDay)
+                        inspectedHistory = app.database.limitHistoryDao().getHistory("APP", pkg)
                     }
                 }
 
@@ -328,6 +331,11 @@ class MainActivity : ComponentActivity() {
                                     rules = rules,
                                     permissions = permissions,
                                     protectionCheckEnabled = protectionCheck,
+                                    debugUnlocked = debugUnlocked,
+                                    onResumeFromDebug = {
+                                        app.engine.clearDebugUnlockAll()
+                                        debugUnlocked = false
+                                    },
                                     onOpenSettings = { showSettings = true },
                                     onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
                                     onOpenLimitsTab = { selectedTab = 1 },
@@ -342,6 +350,7 @@ class MainActivity : ComponentActivity() {
                                     todayApps = usageSummary?.apps.orEmpty(),
                                     settingsDay = settingsDay,
                                     isSettingsDay = isSettingsDay,
+                                    todayEpochDay = epochDay,
                                     onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
                                     onQuickSetLimit = { item, mins ->
                                         val cur = app.database.appRuleDao().getByPackage(item.packageName)
@@ -366,12 +375,17 @@ class MainActivity : ComponentActivity() {
                                         snackbarHostState.showSnackbar("Limit set for ${targets.size} apps")
                                     },
                                     onSaveGroup = { grp, pkgs ->
-                                        val gid = app.database.appGroupDao().upsertGroup(grp)
-                                        app.database.appGroupDao().clearMembersForGroup(gid)
-                                        pkgs.forEach { p ->
-                                            app.database.appGroupDao().upsertMember(AppGroupMemberCrossRef(gid, p))
+                                        when (app.engine.saveGroupWithPolicy(grp, pkgs)) {
+                                            RuleChangeDecision.APPLY_NOW ->
+                                                snackbarHostState.showSnackbar("Group \"${grp.name}\" saved")
+                                            RuleChangeDecision.QUEUE_FOR_TOMORROW ->
+                                                snackbarHostState.showSnackbar("Higher group limit queued for tomorrow")
+                                            RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY ->
+                                                snackbarHostState.showSnackbar("Raising group limit is only allowed on Settings day")
                                         }
-                                        snackbarHostState.showSnackbar("Group \"${grp.name}\" saved")
+                                    },
+                                    onLoadGroupHistory = { gid ->
+                                        app.database.limitHistoryDao().getHistory("GROUP", gid.toString())
                                     },
                                     bottomPadding = bottomPad
                                 )
@@ -397,6 +411,8 @@ class MainActivity : ComponentActivity() {
                         todayUsageMillis = todayUsed,
                         bars7Day = inspectedBars,
                         existing = existing,
+                        todayEpochDay = epochDay,
+                        limitHistory = inspectedHistory,
                         isSettingsDay = isSettingsDay,
                         settingsDayName = settingsDayName,
                         onDismiss = { inspectedApp = null },

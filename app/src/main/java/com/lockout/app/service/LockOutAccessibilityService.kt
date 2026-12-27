@@ -19,11 +19,20 @@ class LockOutAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastCheckedUrlAtMs = 0L
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val app = application as? LockOutApp ?: return
+        if (app.prefs.onboardingCompleted) {
+            MonitorForegroundService.start(this)
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
         val app = application as? LockOutApp ?: return
 
+        val previousPkg = currentForegroundPackage
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (pkg != packageName && pkg != "com.android.systemui") {
                 currentForegroundPackage = pkg
@@ -32,6 +41,18 @@ class LockOutAccessibilityService : AccessibilityService() {
 
         scope.launch {
             if (app.engine.isDebugUnlockedNow()) return@launch
+
+            // 0. Instant lock ONLY on app switch/reopen (prevents skipping the 30s mid-session countdown)
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                pkg != previousPkg &&
+                pkg != packageName && pkg != "com.android.systemui" && pkg !in SETTINGS_PACKAGES
+            ) {
+                val eval = app.engine.evaluatePackage(pkg)
+                if (eval is LockEvaluation.Locked) {
+                    launchLockScreen(pkg, eval, null)
+                    return@launch
+                }
+            }
 
             // 1. Anti-bypass Tamper Guard inside Settings (only specific disable/force-stop screens)
             if (pkg in SETTINGS_PACKAGES) {
@@ -84,7 +105,8 @@ class LockOutAccessibilityService : AccessibilityService() {
             if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = win.root ?: continue
             val pkg = root.packageName?.toString() ?: continue
-            if (pkg == packageName || pkg in SETTINGS_PACKAGES) continue
+            if (pkg == packageName || pkg == "com.android.systemui" || pkg in SETTINGS_PACKAGES) continue
+            if (com.lockout.app.domain.NeverLockAllowlist.isNeverLock(this, pkg)) continue
             val eval = app.engine.evaluatePackage(pkg)
             if (eval is LockEvaluation.Locked) {
                 return pkg

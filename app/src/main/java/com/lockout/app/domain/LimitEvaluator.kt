@@ -78,8 +78,12 @@ object LimitEvaluator {
             }
         }
 
-        // 2. Active 15-minute pass overrides time/open/session limits (outside bedtime)
-        if (todayPass != null && elapsedNowMs < todayPass.expiresAtElapsedMs) {
+        // 2. Active 15-minute pass overrides time/open/session limits (outside bedtime).
+        // Check elapsedNowMs >= grantedAtElapsedMs so a reboot never extends a pass indefinitely.
+        if (todayPass != null &&
+            elapsedNowMs >= todayPass.grantedAtElapsedMs &&
+            elapsedNowMs < todayPass.expiresAtElapsedMs
+        ) {
             val left = todayPass.expiresAtElapsedMs - elapsedNowMs
             return LockEvaluation.Allowed(minRemainingMillis = left)
         }

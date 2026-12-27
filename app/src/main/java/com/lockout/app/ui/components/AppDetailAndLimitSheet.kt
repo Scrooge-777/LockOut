@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +49,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lockout.app.data.db.AppRuleEntity
+import com.lockout.app.data.db.LimitHistoryEntity
+import com.lockout.app.domain.AutoReduceConfig
+import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.domain.DailyBarPoint
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -61,6 +65,8 @@ fun AppDetailAndLimitSheet(
     todayUsageMillis: Long,
     bars7Day: List<DailyBarPoint>,
     existing: AppRuleEntity?,
+    todayEpochDay: Long = 0L,
+    limitHistory: List<LimitHistoryEntity> = emptyList(),
     isSettingsDay: Boolean = true,
     settingsDayName: String = "Sunday",
     onDismiss: () -> Unit,
@@ -69,13 +75,25 @@ fun AppDetailAndLimitSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
 
-    var selectedDailyMin by remember { mutableStateOf(existing?.dailyLimitMinutes) }
-    var showMoreOptions by remember { mutableStateOf(false) }
-    var openLimit by remember { mutableStateOf(existing?.dailyOpenLimit?.toString() ?: "") }
-    var sessionMin by remember { mutableStateOf(existing?.sessionLimitMinutes?.toString() ?: "") }
-    var cooldownMin by remember { mutableStateOf(existing?.sessionCooldownMinutes?.toString() ?: "") }
-    var bedtime by remember { mutableStateOf(existing?.bedtimeEnabled ?: false) }
-    var domains by remember { mutableStateOf(existing?.blockedDomainsCsv ?: "") }
+    var selectedDailyMin by remember(packageName, existing) { mutableStateOf(existing?.dailyLimitMinutes) }
+    var showMoreOptions by remember(packageName, existing) { mutableStateOf(false) }
+    var openLimit by remember(packageName, existing) { mutableStateOf(existing?.dailyOpenLimit?.toString() ?: "") }
+    var sessionMin by remember(packageName, existing) { mutableStateOf(existing?.sessionLimitMinutes?.toString() ?: "") }
+    var cooldownMin by remember(packageName, existing) { mutableStateOf(existing?.sessionCooldownMinutes?.toString() ?: "") }
+    var bedtime by remember(packageName, existing) { mutableStateOf(existing?.bedtimeEnabled ?: false) }
+    var domains by remember(packageName, existing) { mutableStateOf(existing?.blockedDomainsCsv ?: "") }
+    var autoReduceConfig by remember(packageName, existing) {
+        mutableStateOf(
+            AutoReduceConfig(
+                enabled = existing?.autoReduceEnabled ?: false,
+                stepMinutes = existing?.autoReduceStepMinutes ?: 5,
+                frequency = AutoReduceFrequency.fromString(existing?.autoReduceFrequency),
+                minMinutes = existing?.autoReduceMinMinutes ?: 15,
+                nextEpochDay = existing?.autoReduceNextEpochDay,
+                notifiedEpochDay = existing?.autoReduceNotifiedEpochDay
+            )
+        )
+    }
 
     val maxAllowed = if (!isSettingsDay) existing?.dailyLimitMinutes else null
     val lockedHint = if (maxAllowed != null) "Loosening opens $settingsDayName" else null
@@ -89,7 +107,8 @@ fun AppDetailAndLimitSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -106,10 +125,21 @@ fun AppDetailAndLimitSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIconImage(packageName = packageName, contentDescription = appLabel, size = 40.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(appLabel, style = MaterialTheme.typography.titleLarge)
+                        val infoText = buildString {
+                            append("Today: ${formatQuietDuration(todayUsageMillis)}")
+                            val lim = selectedDailyMin ?: existing?.dailyLimitMinutes
+                            if (lim != null) {
+                                val leftMs = (lim * 60_000L - todayUsageMillis).coerceAtLeast(0L)
+                                append(if (leftMs <= 0L) " · Locked" else " · Left: ${formatQuietDuration(leftMs)}")
+                            }
+                            if (autoReduceConfig.enabled) {
+                                append(" · Auto -${autoReduceConfig.stepMinutes}m ${autoReduceConfig.frequency.label.lowercase()}")
+                            }
+                        }
                         Text(
-                            text = "Today: ${formatQuietDuration(todayUsageMillis)}",
+                            text = infoText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -195,6 +225,15 @@ fun AppDetailAndLimitSheet(
                     onMinutesChange = { selectedDailyMin = it }
                 )
 
+                // Phase 2: Auto Reduce + Limit History Graph
+                AutoReduceSection(
+                    currentLimitMinutes = selectedDailyMin,
+                    config = autoReduceConfig,
+                    todayEpochDay = todayEpochDay,
+                    history = limitHistory,
+                    onConfigChange = { autoReduceConfig = it }
+                )
+
                 // Collapsed "More options"
                 Row(
                     modifier = Modifier
@@ -269,10 +308,11 @@ fun AppDetailAndLimitSheet(
                 Spacer(Modifier.height(8.dp))
             }
 
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = {
@@ -292,7 +332,13 @@ fun AppDetailAndLimitSheet(
                                 sessionCooldownMinutes = cooldownMin.toIntOrNull(),
                                 bedtimeEnabled = bedtime,
                                 blockedDomainsCsv = domains.trim(),
-                                isEnabled = hasAnyRule
+                                isEnabled = hasAnyRule,
+                                autoReduceEnabled = autoReduceConfig.enabled,
+                                autoReduceStepMinutes = autoReduceConfig.stepMinutes,
+                                autoReduceFrequency = autoReduceConfig.frequency.name,
+                                autoReduceMinMinutes = autoReduceConfig.minMinutes,
+                                autoReduceNextEpochDay = autoReduceConfig.nextEpochDay,
+                                autoReduceNotifiedEpochDay = autoReduceConfig.notifiedEpochDay
                             )
                         )
                     },
@@ -302,6 +348,33 @@ fun AppDetailAndLimitSheet(
                         .height(54.dp)
                 ) {
                     Text("Save")
+                }
+
+                if (existing != null && existing.isEnabled) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            onSave(
+                                existing.copy(
+                                    dailyLimitMinutes = null,
+                                    dailyOpenLimit = null,
+                                    sessionLimitMinutes = null,
+                                    sessionCooldownMinutes = null,
+                                    bedtimeEnabled = false,
+                                    blockedDomainsCsv = "",
+                                    isEnabled = false,
+                                    autoReduceEnabled = false,
+                                    autoReduceNextEpochDay = null
+                                )
+                            )
+                        },
+                        enabled = isSettingsDay,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (isSettingsDay) "Remove limit (applies tomorrow)"
+                            else "Remove limit (opens $settingsDayName)"
+                        )
+                    }
                 }
             }
         }

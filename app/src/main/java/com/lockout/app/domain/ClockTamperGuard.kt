@@ -61,11 +61,21 @@ object ClockMath {
 }
 
 class ClockTamperGuard(private val prefs: AppPrefs) {
+    private fun pinnedZone(fallback: ZoneId): ZoneId {
+        val stored = prefs.anchorZoneId
+        if (stored.isNullOrBlank()) {
+            prefs.anchorZoneId = fallback.id
+            return fallback
+        }
+        return runCatching { ZoneId.of(stored) }.getOrDefault(fallback)
+    }
+
     fun currentEpochDay(
         wallNowMs: Long = System.currentTimeMillis(),
         elapsedNowMs: Long = android.os.SystemClock.elapsedRealtime(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
+        val effectiveZone = pinnedZone(zoneId)
         val prev = if (prefs.effectiveEpochDay >= 0L) {
             ClockMath.AnchorState(
                 effectiveEpochDay = prefs.effectiveEpochDay,
@@ -75,7 +85,7 @@ class ClockTamperGuard(private val prefs: AppPrefs) {
         } else {
             null
         }
-        val next = ClockMath.evaluate(prev, wallNowMs, elapsedNowMs, zoneId)
+        val next = ClockMath.evaluate(prev, wallNowMs, elapsedNowMs, effectiveZone)
         prefs.effectiveEpochDay = next.effectiveEpochDay
         prefs.anchorWallMs = next.anchorWallMs
         prefs.anchorElapsedMs = next.anchorElapsedMs
@@ -87,6 +97,7 @@ class ClockTamperGuard(private val prefs: AppPrefs) {
         elapsedNowMs: Long = android.os.SystemClock.elapsedRealtime(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Int {
+        val effectiveZone = pinnedZone(zoneId)
         // Use monotonic time if clock drifted
         val prevElapsed = prefs.anchorElapsedMs
         val prevWall = prefs.anchorWallMs
@@ -97,7 +108,7 @@ class ClockTamperGuard(private val prefs: AppPrefs) {
         } else {
             wallNowMs
         }
-        val time = Instant.ofEpochMilli(effectiveWall).atZone(zoneId).toLocalTime()
+        val time = Instant.ofEpochMilli(effectiveWall).atZone(effectiveZone).toLocalTime()
         return time.hour * 60 + time.minute
     }
 }

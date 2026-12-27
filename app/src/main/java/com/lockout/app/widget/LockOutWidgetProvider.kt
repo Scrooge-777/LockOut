@@ -40,6 +40,10 @@ class LockOutWidgetProvider : AppWidgetProvider() {
         ) {
             val app = context.applicationContext as? LockOutApp ?: return
             CoroutineScope(Dispatchers.IO).launch {
+                val epochDay = app.clockGuard.currentEpochDay()
+                val overview = com.lockout.app.domain.StatsCalculator.computeOverview(app.database, epochDay)
+                val streakText = if (overview.currentStreakDays == 1) "1 day streak" else "${overview.currentStreakDays} days streak"
+
                 val rules = app.database.appRuleDao().getAll().filter { it.isEnabled && it.dailyLimitMinutes != null }
                 val lines = mutableListOf<String>()
                 for (rule in rules.take(4)) {
@@ -64,6 +68,7 @@ class LockOutWidgetProvider : AppWidgetProvider() {
 
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_lockout).apply {
+                        setTextViewText(R.id.widget_streak, streakText)
                         setTextViewText(R.id.widget_body, body)
                         setOnClickPendingIntent(R.id.widget_root, pi)
                     }

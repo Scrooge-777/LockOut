@@ -1,5 +1,7 @@
 package com.lockout.app.service
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -60,11 +62,22 @@ class MonitorForegroundService : Service() {
     private fun startMonitorLoop() {
         val app = application as LockOutApp
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        var lastUsageRefreshMs = 0L
+        var lastRolloverCheckMs = 0L
+        var lastRolloverEpochDay = -1L
+        var cachedSummary: com.lockout.app.domain.TodayUsageSummary? = null
 
         loopJob = serviceScope.launch {
             while (isActive) {
                 runCatching {
-                    app.engine.onTickRolloverAndAutoLimits()
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val currentDay = app.clockGuard.currentEpochDay()
+                    // Run rollover & Auto Reduce only when the day changes or once every 60s
+                    if (currentDay != lastRolloverEpochDay || nowElapsed - lastRolloverCheckMs >= 60_000L) {
+                        app.engine.onTickRolloverAndAutoLimits()
+                        lastRolloverEpochDay = currentDay
+                        lastRolloverCheckMs = nowElapsed
+                    }
 
                     if (!pm.isInteractive) {
                         countdownOverlay.dismiss()
@@ -74,9 +87,12 @@ class MonitorForegroundService : Service() {
                         return@runCatching
                     }
 
-                    val summary = app.usageTracker.refreshTodayUsage()
+                    if (cachedSummary == null || nowElapsed - lastUsageRefreshMs >= 3000L) {
+                        cachedSummary = app.usageTracker.refreshTodayUsage()
+                        lastUsageRefreshMs = nowElapsed
+                    }
                     val fgPkg = LockOutAccessibilityService.currentForegroundPackage
-                        ?: summary.currentForegroundPackage
+                        ?: cachedSummary?.currentForegroundPackage
 
                     app.engine.updateSessionAndWarnings(fgPkg)
 
@@ -134,6 +150,7 @@ class MonitorForegroundService : Service() {
     }
 
     private fun showLock(pkg: String, eval: LockEvaluation.Locked) {
+        LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,
             packageName = pkg,
@@ -156,6 +173,20 @@ class MonitorForegroundService : Service() {
             }
             pm.getApplicationLabel(info).toString()
         }.getOrDefault(pkg)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Revive immediately if LockOut is swiped away from Recents
+        val restartIntent = Intent(applicationContext, MonitorForegroundService::class.java)
+        val pi = PendingIntent.getService(
+            applicationContext,
+            1002,
+            restartIntent,
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 500L, pi)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

@@ -182,3 +182,15 @@ interface OpenReasonDao {
     @Query("DELETE FROM open_reasons WHERE epochDay < :cutoffEpochDay")
     suspend fun pruneOlderThan(cutoffEpochDay: Long)
 }
+
+@Dao
+interface LimitHistoryDao {
+    @Query("SELECT * FROM limit_history WHERE targetType = :type AND targetKey = :key ORDER BY epochDay ASC, id ASC")
+    suspend fun getHistory(type: String, key: String): List<LimitHistoryEntity>
+
+    @Query("SELECT * FROM limit_history WHERE targetType = :type AND targetKey = :key ORDER BY epochDay ASC, id ASC")
+    fun observeHistory(type: String, key: String): Flow<List<LimitHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: LimitHistoryEntity)
+}

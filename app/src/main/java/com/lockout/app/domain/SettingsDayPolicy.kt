@@ -46,11 +46,17 @@ object SettingsDayPolicy {
         if (isLimitLooser(existing.dailyLimitMinutes, proposed.dailyLimitMinutes)) return true
         if (isLimitLooser(existing.dailyOpenLimit, proposed.dailyOpenLimit)) return true
         if (isLimitLooser(existing.sessionLimitMinutes, proposed.sessionLimitMinutes)) return true
+        // Reducing cooldown duration makes the restriction looser
+        if (existing.sessionCooldownMinutes != null) {
+            if (proposed.sessionCooldownMinutes == null || proposed.sessionCooldownMinutes < existing.sessionCooldownMinutes) {
+                return true
+            }
+        }
         if (existing.bedtimeEnabled && !proposed.bedtimeEnabled) return true
 
         // Removing blocked domains is loosening
-        val oldDomains = existing.blockedDomainsCsv.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val newDomains = proposed.blockedDomainsCsv.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val oldDomains = DomainMatcher.parseDomains(existing.blockedDomainsCsv).toSet()
+        val newDomains = DomainMatcher.parseDomains(proposed.blockedDomainsCsv).toSet()
         if (!newDomains.containsAll(oldDomains)) return true
 
         return false

@@ -122,7 +122,7 @@ fun LockOutTheme(
             surfaceContainer = ElectricCard,
             surfaceContainerHigh = ElectricTrack,
             surfaceContainerHighest = ElectricTrack,
-            outline = ElectricTrack,
+            outline = ElectricMuted,
             error = ElectricLocked,
             onError = ElectricBg
         )
@@ -148,7 +148,7 @@ fun LockOutTheme(
             surfaceContainer = ElectricLightCard,
             surfaceContainerHigh = ElectricLightTrack,
             surfaceContainerHighest = ElectricLightTrack,
-            outline = ElectricLightTrack,
+            outline = ElectricLightMuted,
             error = Color(0xFFD93848),
             onError = Color.White
         )

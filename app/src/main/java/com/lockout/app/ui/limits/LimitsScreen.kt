@@ -7,7 +7,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.lockout.app.data.db.LimitHistoryEntity
+import com.lockout.app.domain.AutoReduceConfig
+import com.lockout.app.domain.AutoReduceFrequency
+import com.lockout.app.ui.components.AutoReduceSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,7 +35,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -94,11 +103,13 @@ fun LimitsScreen(
     todayApps: List<AppUsageSnapshot>,
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
+    todayEpochDay: Long,
     onInspectApp: (String, String) -> Unit,
     onQuickSetLimit: suspend (InstalledAppItem, Int) -> Unit,
     onOpenEditAll: (List<InstalledAppItem>) -> Unit,
     onBulkSetLimit: suspend (List<InstalledAppItem>, Int) -> Unit,
     onSaveGroup: suspend (AppGroupEntity, List<String>) -> Unit,
+    onLoadGroupHistory: suspend (Long) -> List<LimitHistoryEntity>,
     bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
@@ -115,6 +126,8 @@ fun LimitsScreen(
     var quickMenuApp by remember { mutableStateOf<InstalledAppItem?>(null) }
     var showBulkLimitDialog by remember { mutableStateOf(false) }
     var showGroupDialog by remember { mutableStateOf(false) }
+    var editingGroup by remember { mutableStateOf<AppGroupEntity?>(null) }
+    var editingGroupHistory by remember { mutableStateOf<List<LimitHistoryEntity>>(emptyList()) }
     var prefilledGroupName by remember { mutableStateOf("Social") }
     var prefilledGroupLimit by remember { mutableStateOf("45") }
     var prefilledGroupPackages by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -230,6 +243,13 @@ fun LimitsScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search apps") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
@@ -268,6 +288,25 @@ fun LimitsScreen(
                         ) {
                             Text("Show system apps", style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
+                        }
+                    }
+
+                    if (sortedFilteredApps.isEmpty() && searchQuery.isNotBlank()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "No apps match \"$searchQuery\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = { searchQuery = "" }) { Text("Clear search") }
+                            }
                         }
                     }
 
@@ -376,10 +415,27 @@ fun LimitsScreen(
                     } else {
                         items(groups, key = { it.groupId }) { grp ->
                             val count = membersByGroup[grp.groupId]?.size ?: 0
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            val arSuffix = if (grp.autoReduceEnabled) {
+                                " · Auto -${grp.autoReduceStepMinutes}m ${AutoReduceFrequency.fromString(grp.autoReduceFrequency).label.lowercase()}"
+                            } else ""
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        editingGroup = grp
+                                        prefilledGroupName = grp.name
+                                        prefilledGroupLimit = grp.sharedDailyLimitMinutes.toString()
+                                        prefilledGroupPackages = membersByGroup[grp.groupId].orEmpty().map { it.packageName }
+                                        scope.launch {
+                                            editingGroupHistory = onLoadGroupHistory(grp.groupId)
+                                        }
+                                        showGroupDialog = true
+                                    }
+                                    .padding(vertical = 6.dp)
+                            ) {
                                 Text(grp.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${grp.sharedDailyLimitMinutes}m shared daily · $count apps",
+                                    text = "${grp.sharedDailyLimitMinutes}m shared daily · $count apps$arSuffix",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -481,21 +537,26 @@ fun LimitsScreen(
     }
 
     if (showGroupDialog) {
+        val currentEditing = editingGroup
         CreateGroupDialog(
+            existingGroup = currentEditing,
             initialName = prefilledGroupName,
             initialLimit = prefilledGroupLimit,
             initialSelected = prefilledGroupPackages.toSet(),
+            todayEpochDay = todayEpochDay,
+            groupHistory = if (currentEditing != null) editingGroupHistory else emptyList(),
             installedApps = installedApps.filter { !it.isSystemApp },
-            onDismiss = { showGroupDialog = false },
-            onCreate = { name, limitMin, selectedPkgs ->
+            onDismiss = {
                 showGroupDialog = false
+                editingGroup = null
+                editingGroupHistory = emptyList()
+            },
+            onCreate = { savedGroup, selectedPkgs ->
+                showGroupDialog = false
+                editingGroup = null
+                editingGroupHistory = emptyList()
                 selectedPackages = emptySet()
-                scope.launch {
-                    onSaveGroup(
-                        AppGroupEntity(name = name, sharedDailyLimitMinutes = limitMin),
-                        selectedPkgs
-                    )
-                }
+                scope.launch { onSaveGroup(savedGroup, selectedPkgs) }
             }
         )
     }
@@ -503,22 +564,40 @@ fun LimitsScreen(
 
 @Composable
 private fun CreateGroupDialog(
+    existingGroup: AppGroupEntity?,
     initialName: String,
     initialLimit: String,
     initialSelected: Set<String>,
+    todayEpochDay: Long,
+    groupHistory: List<LimitHistoryEntity>,
     installedApps: List<InstalledAppItem>,
     onDismiss: () -> Unit,
-    onCreate: (String, Int, List<String>) -> Unit
+    onCreate: (AppGroupEntity, List<String>) -> Unit
 ) {
-    var name by remember(initialName) { mutableStateOf(initialName) }
-    var limitMin by remember(initialLimit) { mutableStateOf(initialLimit) }
-    var selected by remember(initialSelected) { mutableStateOf(initialSelected) }
+    var name by remember(existingGroup, initialName) { mutableStateOf(initialName) }
+    var limitMin by remember(existingGroup, initialLimit) { mutableStateOf(initialLimit) }
+    var selected by remember(existingGroup, initialSelected) { mutableStateOf(initialSelected) }
+    var autoReduceConfig by remember(existingGroup) {
+        mutableStateOf(
+            AutoReduceConfig(
+                enabled = existingGroup?.autoReduceEnabled ?: false,
+                stepMinutes = existingGroup?.autoReduceStepMinutes ?: 5,
+                frequency = AutoReduceFrequency.fromString(existingGroup?.autoReduceFrequency),
+                minMinutes = existingGroup?.autoReduceMinMinutes ?: 15,
+                nextEpochDay = existingGroup?.autoReduceNextEpochDay,
+                notifiedEpochDay = existingGroup?.autoReduceNotifiedEpochDay
+            )
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Confirm group") },
+        title = { Text(if (existingGroup == null) "Confirm group" else "Edit group") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -532,8 +611,16 @@ private fun CreateGroupDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
-                LazyColumn(modifier = Modifier.height(180.dp)) {
-                    items(installedApps, key = { it.packageName }) { app ->
+                AutoReduceSection(
+                    currentLimitMinutes = limitMin.toIntOrNull(),
+                    config = autoReduceConfig,
+                    todayEpochDay = todayEpochDay,
+                    history = groupHistory,
+                    onConfigChange = { autoReduceConfig = it }
+                )
+                Text("Apps in group", style = MaterialTheme.typography.titleMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    installedApps.forEach { app ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -555,7 +642,21 @@ private fun CreateGroupDialog(
                 onClick = {
                     val m = limitMin.toIntOrNull() ?: 30
                     if (name.isNotBlank() && selected.isNotEmpty()) {
-                        onCreate(name.trim(), m, selected.toList())
+                        onCreate(
+                            AppGroupEntity(
+                                groupId = existingGroup?.groupId ?: 0L,
+                                name = name.trim(),
+                                sharedDailyLimitMinutes = m,
+                                isEnabled = existingGroup?.isEnabled ?: true,
+                                autoReduceEnabled = autoReduceConfig.enabled,
+                                autoReduceStepMinutes = autoReduceConfig.stepMinutes,
+                                autoReduceFrequency = autoReduceConfig.frequency.name,
+                                autoReduceMinMinutes = autoReduceConfig.minMinutes,
+                                autoReduceNextEpochDay = autoReduceConfig.nextEpochDay,
+                                autoReduceNotifiedEpochDay = autoReduceConfig.notifiedEpochDay
+                            ),
+                            selected.toList()
+                        )
                     }
                 }
             ) { Text("Save") }
@@ -583,6 +684,9 @@ private fun buildRuleCaption(rule: AppRuleEntity?, usedMs: Long): String {
         if (usedMs > 0L) add("Today ${formatQuietDuration(usedMs)}")
         if (rule != null && rule.isEnabled) {
             rule.dailyLimitMinutes?.let { add("${it}m limit") }
+            if (rule.autoReduceEnabled) {
+                add("Auto -${rule.autoReduceStepMinutes}m ${AutoReduceFrequency.fromString(rule.autoReduceFrequency).label.lowercase()}")
+            }
             rule.dailyOpenLimit?.let { add("$it opens") }
             if (rule.bedtimeEnabled) add("Bedtime")
             if (rule.blockedDomainsCsv.isNotBlank()) add("Web")

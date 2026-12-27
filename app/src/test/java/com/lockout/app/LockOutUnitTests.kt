@@ -5,6 +5,10 @@ import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.DailyPassEntity
 import com.lockout.app.data.db.SessionStateEntity
 import com.lockout.app.domain.AutoLimitCalculator
+import com.lockout.app.domain.AutoReduceAction
+import com.lockout.app.domain.AutoReduceConfig
+import com.lockout.app.domain.AutoReduceEngine
+import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.domain.ClockMath
 import com.lockout.app.domain.DomainMatcher
 import com.lockout.app.domain.GroupUsageInput
@@ -266,6 +270,121 @@ class LockOutUnitTests {
         assertEquals(
             RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY,
             SettingsDayPolicy.evaluateRuleChange(existing, removed, monday, DayOfWeek.SUNDAY)
+        )
+    }
+
+    @Test
+    fun autoReduceFakeDatesNeverMidDayAndOnlyOneStepIfMissed() {
+        val startDay = LocalDate.of(2026, 12, 1).toEpochDay()
+        val dueDay = AutoReduceEngine.scheduleFrom(startDay, AutoReduceFrequency.WEEKLY)
+        assertEquals(startDay + 7L, dueDay)
+
+        val config = AutoReduceConfig(
+            enabled = true,
+            stepMinutes = 5,
+            frequency = AutoReduceFrequency.WEEKLY,
+            minMinutes = 15,
+            nextEpochDay = dueDay
+        )
+
+        // Day before: notifies once
+        val notifyAction = AutoReduceEngine.evaluate(60, config, todayEpochDay = dueDay - 1L, isNewDayRollover = false)
+        assertTrue(notifyAction is AutoReduceAction.NotifyDayBefore)
+        assertEquals(55, (notifyAction as AutoReduceAction.NotifyDayBefore).upcomingLimitMinutes)
+
+        // Already notified on day before: does not notify again
+        val alreadyNotified = AutoReduceEngine.evaluate(
+            60, config.copy(notifiedEpochDay = dueDay), todayEpochDay = dueDay - 1L, isNewDayRollover = false
+        )
+        assertEquals(AutoReduceAction.None, alreadyNotified)
+
+        // Mid-day on due date (not rollover): NEVER applies mid-day
+        val midDay = AutoReduceEngine.evaluate(60, config, todayEpochDay = dueDay, isNewDayRollover = false)
+        assertEquals(AutoReduceAction.None, midDay)
+
+        // Phone was off for 20 days past due date: applies ONLY ONE step (60 -> 55), not multiple
+        val missedDay = dueDay + 20L
+        val applyAction = AutoReduceEngine.evaluate(60, config, todayEpochDay = missedDay, isNewDayRollover = true)
+        assertTrue(applyAction is AutoReduceAction.ApplyOneStep)
+        val applied = applyAction as AutoReduceAction.ApplyOneStep
+        assertEquals(55, applied.newLimitMinutes)
+        assertEquals(missedDay + 7L, applied.nextDueEpochDay)
+    }
+
+    @Test
+    fun autoReduceRespectsMinimumAndNeverRaisesBelowMinimum() {
+        val day = LocalDate.of(2026, 12, 10).toEpochDay()
+
+        // 18m - 5m clamps to min 15m and stops schedule
+        val clampConfig = AutoReduceConfig(
+            enabled = true,
+            stepMinutes = 5,
+            frequency = AutoReduceFrequency.DAILY,
+            minMinutes = 15,
+            nextEpochDay = day
+        )
+        val clamped = AutoReduceEngine.evaluate(18, clampConfig, todayEpochDay = day, isNewDayRollover = true)
+        assertTrue(clamped is AutoReduceAction.ApplyOneStep)
+        assertEquals(15, (clamped as AutoReduceAction.ApplyOneStep).newLimitMinutes)
+        assertEquals(null, clamped.nextDueEpochDay)
+
+        // Already below min (10m < 15m): never raises
+        val belowAction = AutoReduceEngine.evaluate(10, clampConfig, todayEpochDay = day, isNewDayRollover = true)
+        assertEquals(AutoReduceAction.None, belowAction)
+        val preview = AutoReduceEngine.preview(10, clampConfig, todayEpochDay = day)
+        assertNotNull(preview)
+        assertTrue(preview!!.alreadyAtOrBelowMinimum)
+        assertEquals(10, preview.finalTargetMinutes)
+    }
+
+    @Test
+    fun autoReduceManualRaiseRestartsScheduleFromTomorrow() {
+        val tomorrow = LocalDate.of(2026, 12, 28).toEpochDay()
+        val restartedWeekly = AutoReduceEngine.restartScheduleAfterManualRaise(tomorrow, AutoReduceFrequency.WEEKLY)
+        assertEquals(tomorrow + 7L, restartedWeekly)
+
+        val restartedDaily = AutoReduceEngine.restartScheduleAfterManualRaise(tomorrow, AutoReduceFrequency.DAILY)
+        assertEquals(tomorrow + 1L, restartedDaily)
+    }
+
+    @Test
+    fun passDoesNotStayActiveAfterRebootResetsElapsedRealtime() {
+        val rule = AppRuleEntity(packageName = "com.instagram.android", appLabel = "Instagram", dailyLimitMinutes = 10)
+        // Granted before reboot at elapsed 500_000ms
+        val pass = DailyPassEntity(100L, "com.instagram.android", 500_000L, 500_000L + LimitEvaluator.PASS_DURATION_MS)
+        // After reboot elapsedRealtime is back to 5_000ms
+        val eval = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 12 * 60_000L,
+            todayOpenCount = 2,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = pass,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 14 * 60,
+            elapsedNowMs = 5_000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(eval is LockEvaluation.Locked)
+        assertFalse((eval as LockEvaluation.Locked).canUsePass)
+    }
+
+    @Test
+    fun loweringSessionCooldownCountsAsLoosening() {
+        val existing = AppRuleEntity(
+            packageName = "com.google.android.youtube",
+            appLabel = "YouTube",
+            sessionLimitMinutes = 15,
+            sessionCooldownMinutes = 15
+        )
+        val looser = existing.copy(sessionCooldownMinutes = 5)
+        val monday = LocalDate.of(2026, 12, 28)
+        assertEquals(
+            RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY,
+            SettingsDayPolicy.evaluateRuleChange(existing, looser, monday, DayOfWeek.SUNDAY)
         )
     }
 }

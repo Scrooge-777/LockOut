@@ -14,7 +14,14 @@ data class AppRuleEntity(
     val bedtimeEnabled: Boolean = false,
     val blockedDomainsCsv: String = "",
     val isEnabled: Boolean = true,
-    val updatedAtEpochMs: Long = System.currentTimeMillis()
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    // Phase 2: Auto Reduce
+    val autoReduceEnabled: Boolean = false,
+    val autoReduceStepMinutes: Int = 5,
+    val autoReduceFrequency: String = "WEEKLY",
+    val autoReduceMinMinutes: Int = 15,
+    val autoReduceNextEpochDay: Long? = null,
+    val autoReduceNotifiedEpochDay: Long? = null
 )
 
 @Entity(
@@ -42,7 +49,14 @@ data class AppGroupEntity(
     @PrimaryKey(autoGenerate = true) val groupId: Long = 0L,
     val name: String,
     val sharedDailyLimitMinutes: Int,
-    val isEnabled: Boolean = true
+    val isEnabled: Boolean = true,
+    // Phase 2: Auto Reduce
+    val autoReduceEnabled: Boolean = false,
+    val autoReduceStepMinutes: Int = 5,
+    val autoReduceFrequency: String = "WEEKLY",
+    val autoReduceMinMinutes: Int = 15,
+    val autoReduceNextEpochDay: Long? = null,
+    val autoReduceNotifiedEpochDay: Long? = null
 )
 
 @Entity(
@@ -104,4 +118,14 @@ data class OpenReasonEntity(
     val epochDay: Long,
     val reason: String, // Bored, Reply, Work, Other
     val count: Int = 0
+)
+
+@Entity(tableName = "limit_history")
+data class LimitHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val targetType: String, // "APP" or "GROUP"
+    val targetKey: String,  // packageName or groupId.toString()
+    val epochDay: Long,
+    val limitMinutes: Int,
+    val source: String = "AUTO_REDUCE" // "MANUAL" or "AUTO_REDUCE"
 )

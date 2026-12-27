@@ -50,6 +50,11 @@ class UsageTracker(
         context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     private val powerManager =
         context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val labelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile
+    private var cachedExcludedPackages: Set<String>? = null
+    @Volatile
+    private var cachedExcludedAtMs: Long = 0L
 
     suspend fun refreshTodayUsage(): TodayUsageSummary = withContext(Dispatchers.IO) {
         val zone = ZoneId.systemDefault()
@@ -79,6 +84,7 @@ class UsageTracker(
         }
 
         val excludedPackages = resolveExcludedPackages()
+        backfillPast6DaysIfNeeded(epochDay, zone, excludedPackages, nowMs)
         val events = usageStatsManager.queryEvents(startOfDayMs, nowMs)
         val event = UsageEvents.Event()
 
@@ -98,13 +104,26 @@ class UsageTracker(
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
                     if (pkg !in excludedPackages) {
-                        activeStarts[pkg] = ts
+                        // Close any other open app session that didn't emit PAUSED yet
+                        val stale = activeStarts.keys.filter { it != pkg }
+                        for (other in stale) {
+                            val s = activeStarts.remove(other)
+                            if (s != null && ts > s) {
+                                totals[other] = (totals[other] ?: 0L) + (ts - s)
+                            }
+                        }
+                        if (pkg !in activeStarts) {
+                            activeStarts[pkg] = ts
+                        }
                         if (pkg != "com.android.systemui" && pkg != lastNonTransientPkgForOpens) {
                             opens[pkg] = (opens[pkg] ?: 0) + 1
                             lastNonTransientPkgForOpens = pkg
                         }
                     } else if (pkg != "com.android.systemui") {
-                        // Returning to launcher resets the previous app so reopening the same app later counts as an open
+                        for ((activePkg, s) in activeStarts) {
+                            if (ts > s) totals[activePkg] = (totals[activePkg] ?: 0L) + (ts - s)
+                        }
+                        activeStarts.clear()
                         lastNonTransientPkgForOpens = null
                     }
                     lastForegroundPkg = pkg
@@ -193,6 +212,86 @@ class UsageTracker(
         )
     }
 
+    private suspend fun backfillPast6DaysIfNeeded(
+        todayEpochDay: Long,
+        zone: ZoneId,
+        excludedPackages: Set<String>,
+        nowMs: Long
+    ) {
+        val existingDays = db.dailyUsageDao().getSince(todayEpochDay - 6L)
+            .map { it.epochDay }
+            .toSet()
+
+        for (offset in 1L..6L) {
+            val day = todayEpochDay - offset
+            if (day in existingDays) continue
+            val localDate = LocalDate.ofEpochDay(day)
+            val startMs = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
+            val endMs = localDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+            val events = usageStatsManager.queryEvents(startMs, endMs)
+            val ev = UsageEvents.Event()
+            val active = mutableMapOf<String, Long>()
+            val totals = mutableMapOf<String, Long>()
+            val opens = mutableMapOf<String, Int>()
+            var lastPkg: String? = null
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                val pkg = ev.packageName ?: continue
+                val ts = ev.timeStamp
+                when (ev.eventType) {
+                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        if (pkg !in excludedPackages) {
+                            val stale = active.keys.filter { it != pkg }
+                            for (other in stale) {
+                                val s = active.remove(other)
+                                if (s != null && ts > s) totals[other] = (totals[other] ?: 0L) + (ts - s)
+                            }
+                            if (pkg !in active) active[pkg] = ts
+                            if (pkg != "com.android.systemui" && pkg != lastPkg) {
+                                opens[pkg] = (opens[pkg] ?: 0) + 1
+                                lastPkg = pkg
+                            }
+                        } else if (pkg != "com.android.systemui") {
+                            for ((p, s) in active) if (ts > s) totals[p] = (totals[p] ?: 0L) + (ts - s)
+                            active.clear()
+                            lastPkg = null
+                        }
+                    }
+                    UsageEvents.Event.ACTIVITY_PAUSED,
+                    UsageEvents.Event.ACTIVITY_STOPPED -> {
+                        val s = active.remove(pkg)
+                        if (s != null && ts > s && pkg !in excludedPackages) {
+                            totals[pkg] = (totals[pkg] ?: 0L) + (ts - s)
+                        }
+                    }
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                    UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                        for ((p, s) in active) if (ts > s && p !in excludedPackages) totals[p] = (totals[p] ?: 0L) + (ts - s)
+                        active.clear()
+                        lastPkg = null
+                    }
+                }
+            }
+
+            val dayEntities = totals.entries
+                .filter { it.key !in excludedPackages && it.value > 0L }
+                .map { (pkg, ms) ->
+                    DailyUsageEntity(
+                        epochDay = day,
+                        packageName = pkg,
+                        foregroundMillis = ms,
+                        openCount = opens[pkg] ?: 0,
+                        lastUpdatedEpochMs = nowMs
+                    )
+                }
+            if (dayEntities.isNotEmpty()) {
+                db.dailyUsageDao().upsertAll(dayEntities)
+            }
+        }
+    }
+
     suspend fun getHourlyUsageToday(): List<Long> = withContext(Dispatchers.IO) {
         val buckets = LongArray(24)
         if (!PermissionChecker.hasUsageStatsPermission(context)) {
@@ -265,6 +364,11 @@ class UsageTracker(
     }
 
     private fun resolveExcludedPackages(): Set<String> {
+        val now = System.currentTimeMillis()
+        val existing = cachedExcludedPackages
+        if (existing != null && now - cachedExcludedAtMs < 5 * 60_000L) {
+            return existing
+        }
         val set = mutableSetOf(
             context.packageName,
             "com.lockout.app",
@@ -277,11 +381,14 @@ class UsageTracker(
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val homeResolve = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
         homeResolve?.activityInfo?.packageName?.let { set.add(it) }
+        cachedExcludedPackages = set
+        cachedExcludedAtMs = now
         return set
     }
 
     private fun resolveAppLabel(pm: PackageManager, packageName: String): String {
-        return runCatching {
+        labelCache[packageName]?.let { return it }
+        val resolved = runCatching {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
             } else {
@@ -290,5 +397,7 @@ class UsageTracker(
             }
             pm.getApplicationLabel(info).toString()
         }.getOrDefault(packageName)
+        labelCache[packageName] = resolved
+        return resolved
     }
 }

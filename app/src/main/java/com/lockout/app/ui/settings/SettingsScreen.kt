@@ -353,6 +353,14 @@ fun SettingsScreen(
             // Backup
             item { SectionHeader("Backup") }
             item {
+                Text(
+                    text = if (isSettingsDay) "Export anytime. Restore is unlocked today."
+                    else "Export anytime. Restore is locked until Settings day.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -410,6 +418,14 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "LockOut · Offline & private · v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

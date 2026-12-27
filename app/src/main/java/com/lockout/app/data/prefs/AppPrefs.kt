@@ -38,6 +38,10 @@ class AppPrefs(context: Context) {
         get() = prefs.getLong(KEY_ANCHOR_ELAPSED_MS, -1L)
         set(value) = prefs.edit().putLong(KEY_ANCHOR_ELAPSED_MS, value).apply()
 
+    var anchorZoneId: String?
+        get() = prefs.getString(KEY_ANCHOR_ZONE_ID, null)
+        set(value) = prefs.edit().putString(KEY_ANCHOR_ZONE_ID, value).apply()
+
     // Bedtime settings
     var bedtimeEnabled: Boolean
         get() = prefs.getBoolean(KEY_BEDTIME_ENABLED, false)
@@ -63,6 +67,10 @@ class AppPrefs(context: Context) {
     var lastAutoLimitEpochDay: Long
         get() = prefs.getLong(KEY_LAST_AUTO_LIMIT_DAY, -1L)
         set(value) = prefs.edit().putLong(KEY_LAST_AUTO_LIMIT_DAY, value).apply()
+
+    var lastAutoReduceRolloverEpochDay: Long
+        get() = prefs.getLong(KEY_LAST_AUTO_REDUCE_ROLLOVER_DAY, -1L)
+        set(value) = prefs.edit().putLong(KEY_LAST_AUTO_REDUCE_ROLLOVER_DAY, value).apply()
 
     // Themes
     var themeMode: ThemeMode
@@ -119,12 +127,14 @@ class AppPrefs(context: Context) {
         private const val KEY_EFFECTIVE_EPOCH_DAY = "effective_epoch_day"
         private const val KEY_ANCHOR_WALL_MS = "anchor_wall_ms"
         private const val KEY_ANCHOR_ELAPSED_MS = "anchor_elapsed_ms"
+        private const val KEY_ANCHOR_ZONE_ID = "anchor_zone_id"
         private const val KEY_BEDTIME_ENABLED = "bedtime_enabled"
         private const val KEY_BEDTIME_START_MIN = "bedtime_start_min"
         private const val KEY_BEDTIME_END_MIN = "bedtime_end_min"
         private const val KEY_AUTO_LIMITS_ENABLED = "auto_limits_enabled"
         private const val KEY_AUTO_LIMIT_CUT_PCT = "auto_limit_cut_pct"
         private const val KEY_LAST_AUTO_LIMIT_DAY = "last_auto_limit_day"
+        private const val KEY_LAST_AUTO_REDUCE_ROLLOVER_DAY = "last_auto_reduce_rollover_day"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_MATERIAL_YOU = "material_you"
         private const val KEY_ACCENT_COLOR = "accent_color"

@@ -3,24 +3,34 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#1E1E2E"
+    android:background="#0A0B14"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <TextView
+        android:id="@+id/widget_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="LockOut · Time Left"
-        android:textColor="#FFFFFF"
+        android:text="LockOut"
+        android:textColor="#C8FF4D"
         android:textSize="14sp"
         android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_streak"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="0 days streak"
+        android:textColor="#A6A9C8"
+        android:textSize="11sp" />
 
     <TextView
         android:id="@+id/widget_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:text="Loading..."
-        android:textColor="#CDD6F4"
+        android:textColor="#F4F5FF"
         android:textSize="12sp" />
 </LinearLayout>
