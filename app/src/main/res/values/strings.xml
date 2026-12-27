@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">LockOut</string>
+    <string name="accessibility_service_label">LockOut App Guard</string>
+    <string name="accessibility_service_description">Detects when a limited app opens, blocks websites in Chrome/Brave, blocks split-screen bypasses, and protects LockOut settings.</string>
+    <string name="notification_listener_label">LockOut Notification Hider</string>
+    <string name="device_admin_label">LockOut Uninstall Protection</string>
+    <string name="device_admin_description">Prevents LockOut from being uninstalled while limits are active.</string>
+</resources>
