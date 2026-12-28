@@ -72,8 +72,13 @@ class PauseOpenActivity : ComponentActivity() {
         val app = application as LockOutApp
         val targetPkg = intent.getStringExtra(EXTRA_PKG).orEmpty()
         val appLabel = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { targetPkg }
-        val durationSec = app.prefs.pauseDurationSeconds.coerceIn(3, 60)
+        val durationSec = if (app.prefs.growingPauseEnabled) {
+            app.engine.nextGrowingPauseSeconds(targetPkg)
+        } else {
+            app.prefs.pauseDurationSeconds.coerceIn(3, 60)
+        }
         val askWhy = app.prefs.askWhyEnabled
+        val pickYourTime = app.prefs.pickYourTimeEnabled
 
         setContent {
             LockOutTheme(
@@ -84,6 +89,10 @@ class PauseOpenActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 var secondsLeft by remember { mutableIntStateOf(durationSec) }
                 var selectedReason by remember { mutableStateOf<String?>(null) }
+                var chosenMinutes by remember { mutableIntStateOf(5) }
+                val tasks = androidx.compose.runtime.produceState(initialValue = emptyList<com.lockout.app.data.db.ReplacementTaskEntity>()) {
+                    value = app.database.replacementTaskDao().getAll()
+                }.value
 
                 LaunchedEffect(Unit) {
                     while (secondsLeft > 0) {
@@ -169,22 +178,55 @@ class PauseOpenActivity : ComponentActivity() {
                             }
                         }
 
-                        Spacer(Modifier.height(32.dp))
+                        if (pickYourTime) {
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = "How long do you want?",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.lockout.app.domain.BlockingFeaturesMath.PICK_TIME_OPTIONS_MIN.forEach { m ->
+                                    FilterChip(
+                                        selected = chosenMinutes == m,
+                                        onClick = { chosenMinutes = m },
+                                        label = { Text("${m}m") }
+                                    )
+                                }
+                            }
+                        }
 
+                        if (tasks.isNotEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                text = "Do this instead: ${tasks.first().title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.80f)
+                            )
+                        }
+
+                        Spacer(Modifier.height(28.dp))
+
+                        // F5: Always keep "Close app" as the main primary choice
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OutlinedButton(
+                            Button(
                                 onClick = { closeAppToHome() },
                                 shape = RoundedCornerShape(24.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = com.lockout.app.ui.theme.ElectricLime,
+                                    contentColor = com.lockout.app.ui.theme.ElectricBg
+                                ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1.2f)
                                     .heightIn(min = 52.dp)
                             ) {
-                                Text("Close app")
+                                Text("Close app", fontWeight = FontWeight.Bold)
                             }
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     scope.launch {
                                         val r = selectedReason
@@ -192,17 +234,21 @@ class PauseOpenActivity : ComponentActivity() {
                                             val day = app.clockGuard.currentEpochDay()
                                             StatsCalculator.recordOpenReason(app.database, day, r)
                                         }
-                                        app.engine.allowAfterPause(targetPkg)
+                                        if (pickYourTime) {
+                                            app.engine.allowPickYourTime(targetPkg, chosenMinutes)
+                                        } else {
+                                            app.engine.allowAfterPause(targetPkg)
+                                        }
                                         finish()
                                     }
                                 },
                                 enabled = canOpen,
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.8f)
                                     .heightIn(min = 52.dp)
                             ) {
-                                Text("Open")
+                                Text(if (pickYourTime) "Open ${chosenMinutes}m" else "Open")
                             }
                         }
                     }

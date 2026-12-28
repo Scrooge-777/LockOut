@@ -125,6 +125,143 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_AUTO_REDUCE, false)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_AUTO_REDUCE, value).apply()
 
+    // R4: Health screen telemetry
+    var lastHeartbeatElapsedMs: Long
+        get() = prefs.getLong(KEY_LAST_HEARTBEAT_ELAPSED, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_HEARTBEAT_ELAPSED, value).apply()
+
+    var lastHeartbeatEpochMs: Long
+        get() = prefs.getLong(KEY_LAST_HEARTBEAT_EPOCH, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_HEARTBEAT_EPOCH, value).apply()
+
+    var lastLockFiredEpochMs: Long
+        get() = prefs.getLong(KEY_LAST_LOCK_FIRED_EPOCH, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_LOCK_FIRED_EPOCH, value).apply()
+
+    var lastLockFiredPkg: String
+        get() = prefs.getString(KEY_LAST_LOCK_FIRED_PKG, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LAST_LOCK_FIRED_PKG, value).apply()
+
+    // A2–A9: Device Owner & Friend Code
+    var doWarningAcknowledged: Boolean
+        get() = prefs.getBoolean(KEY_DO_WARNING_ACK, false)
+        set(value) = prefs.edit().putBoolean(KEY_DO_WARNING_ACK, value).apply()
+
+    var doRestrictionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DO_RESTRICTIONS, false)
+        set(value) = prefs.edit().putBoolean(KEY_DO_RESTRICTIONS, value).apply()
+
+    var doBlockDebuggingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DO_BLOCK_DEBUG, false)
+        set(value) = prefs.edit().putBoolean(KEY_DO_BLOCK_DEBUG, value).apply()
+
+    var friendCodeSaltHex: String
+        get() = prefs.getString(KEY_FRIEND_SALT, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FRIEND_SALT, value).apply()
+
+    var friendCodeHashHex: String
+        get() = prefs.getString(KEY_FRIEND_HASH, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FRIEND_HASH, value).apply()
+
+    // F1: Focus Now (non-cancellable)
+    var focusActiveUntilElapsedMs: Long
+        get() = prefs.getLong(KEY_FOCUS_UNTIL_ELAPSED, 0L)
+        set(value) = prefs.edit().putLong(KEY_FOCUS_UNTIL_ELAPSED, value).apply()
+
+    var focusActiveUntilWallMs: Long
+        get() = prefs.getLong(KEY_FOCUS_UNTIL_WALL, 0L)
+        set(value) = prefs.edit().putLong(KEY_FOCUS_UNTIL_WALL, value).apply()
+
+    var focusGroupIdsCsv: String
+        get() = prefs.getString(KEY_FOCUS_GROUPS, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FOCUS_GROUPS, value).apply()
+
+    var focusLabel: String
+        get() = prefs.getString(KEY_FOCUS_LABEL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FOCUS_LABEL, value).apply()
+
+    // F3: Morning lock (after first unlock of day)
+    var morningLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MORNING_LOCK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_MORNING_LOCK_ENABLED, value).apply()
+
+    var morningLockMinutes: Int
+        get() = prefs.getInt(KEY_MORNING_LOCK_MINUTES, 45).coerceIn(5, 180)
+        set(value) = prefs.edit().putInt(KEY_MORNING_LOCK_MINUTES, value.coerceIn(5, 180)).apply()
+
+    var morningLockPackagesCsv: String
+        get() = prefs.getString(KEY_MORNING_LOCK_PKGS, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_MORNING_LOCK_PKGS, value).apply()
+
+    var firstUnlockEpochDay: Long
+        get() = prefs.getLong(KEY_FIRST_UNLOCK_DAY, -1L)
+        set(value) = prefs.edit().putLong(KEY_FIRST_UNLOCK_DAY, value).apply()
+
+    var firstUnlockElapsedMs: Long
+        get() = prefs.getLong(KEY_FIRST_UNLOCK_ELAPSED, 0L)
+        set(value) = prefs.edit().putLong(KEY_FIRST_UNLOCK_ELAPSED, value).apply()
+
+    var firstUnlockWallMs: Long
+        get() = prefs.getLong(KEY_FIRST_UNLOCK_WALL, 0L)
+        set(value) = prefs.edit().putLong(KEY_FIRST_UNLOCK_WALL, value).apply()
+
+    // F4: Total daily budget across all limited apps (0 = off)
+    var totalDailyBudgetMinutes: Int
+        get() = prefs.getInt(KEY_TOTAL_BUDGET_MIN, 0).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_BUDGET_MIN, value.coerceAtLeast(0)).apply()
+
+    // F5/F6: Growing pause & Pick-your-time
+    var growingPauseEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GROWING_PAUSE, false)
+        set(value) = prefs.edit().putBoolean(KEY_GROWING_PAUSE, value).apply()
+
+    var pickYourTimeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PICK_YOUR_TIME, false)
+        set(value) = prefs.edit().putBoolean(KEY_PICK_YOUR_TIME, value).apply()
+
+    var pauseOpenCountDay: Long
+        get() = prefs.getLong(KEY_PAUSE_COUNT_DAY, -1L)
+        set(value) = prefs.edit().putLong(KEY_PAUSE_COUNT_DAY, value).apply()
+
+    var pauseOpenCountsCsv: String
+        get() = prefs.getString(KEY_PAUSE_COUNTS_CSV, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_PAUSE_COUNTS_CSV, value).apply()
+
+    var pickTimePkg: String
+        get() = prefs.getString(KEY_PICK_TIME_PKG, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_PICK_TIME_PKG, value).apply()
+
+    var pickTimeExpiresElapsedMs: Long
+        get() = prefs.getLong(KEY_PICK_TIME_UNTIL_ELAPSED, 0L)
+        set(value) = prefs.edit().putLong(KEY_PICK_TIME_UNTIL_ELAPSED, value).apply()
+
+    // F7: New app quarantine until Settings Day
+    var newAppQuarantineEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NEW_APP_QUARANTINE, false)
+        set(value) = prefs.edit().putBoolean(KEY_NEW_APP_QUARANTINE, value).apply()
+
+    // F9: Grayscale near limit (needs WRITE_SECURE_SETTINGS via ADB)
+    var grayscaleNearLimitEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GRAYSCALE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_GRAYSCALE_ENABLED, value).apply()
+
+    var grayscaleActiveByUs: Boolean
+        get() = prefs.getBoolean(KEY_GRAYSCALE_ACTIVE_BY_US, false)
+        set(value) = prefs.edit().putBoolean(KEY_GRAYSCALE_ACTIVE_BY_US, value).apply()
+
+    var grayscalePrevEnabled: Int
+        get() = prefs.getInt(KEY_GRAYSCALE_PREV_ENABLED, -1)
+        set(value) = prefs.edit().putInt(KEY_GRAYSCALE_PREV_ENABLED, value).apply()
+
+    var grayscalePrevMode: Int
+        get() = prefs.getInt(KEY_GRAYSCALE_PREV_MODE, -1)
+        set(value) = prefs.edit().putInt(KEY_GRAYSCALE_PREV_MODE, value).apply()
+
+    // D2: Daily screen time goal (0 = unset)
+    var dailyGoalMinutes: Int
+        get() = prefs.getInt(KEY_DAILY_GOAL_MIN, 0).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_DAILY_GOAL_MIN, value.coerceAtLeast(0)).apply()
+
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_SETTINGS_DAY = "settings_day"
@@ -151,5 +288,37 @@ class AppPrefs(context: Context) {
         private const val KEY_ASK_WHY = "ask_why"
         private const val KEY_PROTECTION_CHECK = "protection_check"
         private const val KEY_SHOW_AUTO_REDUCE = "show_auto_reduce"
+        private const val KEY_LAST_HEARTBEAT_ELAPSED = "last_hb_elapsed"
+        private const val KEY_LAST_HEARTBEAT_EPOCH = "last_hb_epoch"
+        private const val KEY_LAST_LOCK_FIRED_EPOCH = "last_lock_epoch"
+        private const val KEY_LAST_LOCK_FIRED_PKG = "last_lock_pkg"
+        private const val KEY_DO_WARNING_ACK = "do_warning_ack"
+        private const val KEY_DO_RESTRICTIONS = "do_restrictions"
+        private const val KEY_DO_BLOCK_DEBUG = "do_block_debug"
+        private const val KEY_FRIEND_SALT = "friend_salt"
+        private const val KEY_FRIEND_HASH = "friend_hash"
+        private const val KEY_FOCUS_UNTIL_ELAPSED = "focus_until_elapsed"
+        private const val KEY_FOCUS_UNTIL_WALL = "focus_until_wall"
+        private const val KEY_FOCUS_GROUPS = "focus_groups"
+        private const val KEY_FOCUS_LABEL = "focus_label"
+        private const val KEY_MORNING_LOCK_ENABLED = "morning_lock_enabled"
+        private const val KEY_MORNING_LOCK_MINUTES = "morning_lock_minutes"
+        private const val KEY_MORNING_LOCK_PKGS = "morning_lock_pkgs"
+        private const val KEY_FIRST_UNLOCK_DAY = "first_unlock_day"
+        private const val KEY_FIRST_UNLOCK_ELAPSED = "first_unlock_elapsed"
+        private const val KEY_FIRST_UNLOCK_WALL = "first_unlock_wall"
+        private const val KEY_TOTAL_BUDGET_MIN = "total_budget_min"
+        private const val KEY_GROWING_PAUSE = "growing_pause"
+        private const val KEY_PICK_YOUR_TIME = "pick_your_time"
+        private const val KEY_PAUSE_COUNT_DAY = "pause_count_day"
+        private const val KEY_PAUSE_COUNTS_CSV = "pause_counts_csv"
+        private const val KEY_PICK_TIME_PKG = "pick_time_pkg"
+        private const val KEY_PICK_TIME_UNTIL_ELAPSED = "pick_time_until_elapsed"
+        private const val KEY_NEW_APP_QUARANTINE = "new_app_quarantine"
+        private const val KEY_GRAYSCALE_ENABLED = "grayscale_enabled"
+        private const val KEY_GRAYSCALE_ACTIVE_BY_US = "grayscale_active_by_us"
+        private const val KEY_GRAYSCALE_PREV_ENABLED = "grayscale_prev_enabled"
+        private const val KEY_GRAYSCALE_PREV_MODE = "grayscale_prev_mode"
+        private const val KEY_DAILY_GOAL_MIN = "daily_goal_min"
     }
 }

@@ -23,6 +23,8 @@ class BootAndPackageReceiver : BroadcastReceiver() {
             "com.htc.intent.action.QUICKBOOT_POWERON" -> {
                 app.clockGuard.currentEpochDay()
                 app.prefs.debugUnlockAllUntilElapsedMs = 0L
+                com.lockout.app.domain.GrayscaleController.restoreIfOwned(context, app.prefs)
+                com.lockout.app.domain.DeviceOwnerManager.reassertOnBootIfActive(context, app.prefs)
                 CoroutineScope(Dispatchers.IO).launch {
                     for (st in app.database.sessionStateDao().getAll()) {
                         app.database.sessionStateDao().upsert(
@@ -63,6 +65,24 @@ class BootAndPackageReceiver : BroadcastReceiver() {
                     }
                     pm.getApplicationLabel(info).toString()
                 }.getOrDefault(pkg)
+                // F7: Quarantine newly installed non-allowlist apps until next Settings Day
+                if (app.prefs.newAppQuarantineEnabled && !com.lockout.app.domain.NeverLockAllowlist.isNeverLock(context, pkg)) {
+                    val todayDay = app.clockGuard.currentEpochDay()
+                    val todayDate = java.time.LocalDate.ofEpochDay(todayDay)
+                    var daysUntil = app.prefs.settingsDayOfWeek.value - todayDate.dayOfWeek.value
+                    if (daysUntil <= 0) daysUntil += 7
+                    CoroutineScope(Dispatchers.IO).launch {
+                        app.database.quarantinedAppDao().upsert(
+                            com.lockout.app.data.db.QuarantinedAppEntity(
+                                packageName = pkg,
+                                appLabel = label,
+                                installedEpochDay = todayDay,
+                                releaseEpochDay = todayDay + daysUntil,
+                                released = false
+                            )
+                        )
+                    }
+                }
                 NotificationHelper.showNewAppPrompt(context, label, pkg)
             }
         }

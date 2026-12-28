@@ -197,3 +197,75 @@ interface LimitHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: LimitHistoryEntity)
 }
+
+@Dao
+interface HourlyUsageDao {
+    @Query("SELECT * FROM hourly_usage WHERE epochDay = :epochDay")
+    suspend fun getForDay(epochDay: Long): List<HourlyUsageEntity>
+
+    @Query("SELECT * FROM hourly_usage WHERE epochDay >= :fromEpochDay AND epochDay <= :toEpochDay")
+    suspend fun getRange(fromEpochDay: Long, toEpochDay: Long): List<HourlyUsageEntity>
+
+    @Query("SELECT * FROM hourly_usage WHERE epochDay >= :fromEpochDay")
+    suspend fun getSince(fromEpochDay: Long): List<HourlyUsageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<HourlyUsageEntity>)
+
+    @Query("DELETE FROM hourly_usage WHERE epochDay = :epochDay")
+    suspend fun deleteForDay(epochDay: Long)
+
+    @Query("DELETE FROM hourly_usage WHERE epochDay < :cutoffEpochDay")
+    suspend fun pruneOlderThan(cutoffEpochDay: Long)
+}
+
+@Dao
+interface ScheduleDao {
+    @Query("SELECT * FROM schedules ORDER BY startMinute ASC, name ASC")
+    fun observeAll(): Flow<List<ScheduleEntity>>
+
+    @Query("SELECT * FROM schedules ORDER BY startMinute ASC, name ASC")
+    suspend fun getAll(): List<ScheduleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(schedule: ScheduleEntity): Long
+
+    @Query("DELETE FROM schedules WHERE scheduleId = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface QuarantinedAppDao {
+    @Query("SELECT * FROM quarantined_apps WHERE released = 0 ORDER BY installedEpochDay DESC")
+    fun observeActive(): Flow<List<QuarantinedAppEntity>>
+
+    @Query("SELECT * FROM quarantined_apps WHERE released = 0")
+    suspend fun getActive(): List<QuarantinedAppEntity>
+
+    @Query("SELECT * FROM quarantined_apps WHERE packageName = :pkg LIMIT 1")
+    suspend fun get(pkg: String): QuarantinedAppEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(app: QuarantinedAppEntity)
+
+    @Query("UPDATE quarantined_apps SET released = 1 WHERE packageName = :pkg")
+    suspend fun release(pkg: String)
+
+    @Query("UPDATE quarantined_apps SET released = 1 WHERE released = 0 AND releaseEpochDay <= :epochDay")
+    suspend fun releaseDue(epochDay: Long)
+}
+
+@Dao
+interface ReplacementTaskDao {
+    @Query("SELECT * FROM replacement_tasks ORDER BY sortOrder ASC, taskId ASC")
+    fun observeAll(): Flow<List<ReplacementTaskEntity>>
+
+    @Query("SELECT * FROM replacement_tasks ORDER BY sortOrder ASC, taskId ASC")
+    suspend fun getAll(): List<ReplacementTaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(task: ReplacementTaskEntity): Long
+
+    @Query("DELETE FROM replacement_tasks WHERE taskId = :id")
+    suspend fun deleteById(id: Long)
+}

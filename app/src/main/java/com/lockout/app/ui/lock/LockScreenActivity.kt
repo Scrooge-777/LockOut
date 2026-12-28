@@ -262,7 +262,28 @@ class LockScreenActivity : ComponentActivity() {
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(Modifier.height(48.dp))
+                        val tasks = androidx.compose.runtime.produceState(initialValue = emptyList<com.lockout.app.data.db.ReplacementTaskEntity>()) {
+                            value = app.database.replacementTaskDao().getAll()
+                        }.value
+                        if (tasks.isNotEmpty()) {
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = "Do this instead",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ElectricLime
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            tasks.take(3).forEach { task ->
+                                Text(
+                                    text = "• ${task.title}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(28.dp))
 
                         Button(
                             onClick = { goHome() },

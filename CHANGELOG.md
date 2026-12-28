@@ -2,6 +2,17 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.0.0] — 2026-12-28 (Full v3 Upgrade · Real Release Signing · 3.1 MB)
+### Added / Changed
+- **Phase 1 (`R1–R4`):** Pure `UsageEventReplayer.kt` (midnight clipping, multi-activity merging, stale-app closing); **Room DB v4 → v5 (`MIGRATION_4_5`)** adding `hourly_usage`, `schedules`, `quarantined_apps`, `replacement_tasks`; **13-month (395-day)** daily retention & **30-day** hourly detail retention; safe fallback when Usage Access is off or `queryEvents` returns null (never resets limits); **`HealthScreen.kt`** with live heartbeat, last lock fired, Samsung battery status, and Fix buttons.
+- **Phase 2 (`A1–A11`):** Optional **Device Owner** (`DeviceOwnerManager.kt`, `DEVICE_OWNER_GUIDE.md`, `ProtectionScreen.kt`) with pre-setup Samsung warning (accounts, Secure Folder, Dual Messenger, Samsung Pass, Find My Mobile), `setUninstallBlocked`, `setUserControlDisabledPackages` (API 30+), `DISALLOW_SAFE_BOOT`, `DISALLOW_FACTORY_RESET`, `DISALLOW_CONFIG_DATE_TIME`, separate **OFF-by-default** `DISALLOW_DEBUGGING_FEATURES`, safe `Remove Device Owner` button (Settings Day or **Friend Code** hashed with salted SHA-256), real **release signing keystore** (kept outside repo!), strengthened One UI tamper guard, dynamic browser discovery, and honest `Remaining bypasses` section.
+- **Phase 3 (`F1–F9`):** **Focus Now** (15–120m, no cancel), **Schedules** (`Class`, `Study`, **`Exam week`** templates), **Morning lock** (45m after first unlock), **Total daily budget**, **Growing pause** (`10s → 20s → 40s → 60s`, **`Close app`** primary button), **Pick-your-time** (`2/5/10m`), **New app quarantine** until Settings Day, **"Do this instead"** tasks on Lock & Pause screens, and optional **Grayscale near limit** (`WRITE_SECURE_SETTINGS` via ADB, crash/exit/reboot colour restore). *`F10` (Reels/Shorts-only blocking) intentionally skipped as fragile/opt-in.*
+- **Phase 4 (`D1–D7`):** **`BreakdownScreen.kt`** (tap the Today ring card while slices/legend stay inline): week tabs + daily bars, daily goal half-circle gauge, **7×24 hourly heatmap** (`0 / 1–15 / 15–30 / 30–45 / 45–60m`), top 3 apps + biggest category shift vs 3-week avg (`ApplicationInfo.category` / `"Other"`), monthly trend line (shown only once ≥14 real days exist), weakest hour insight with **`Create schedule`** shortcut, honest empty states.
+- **Phase 5 (`U1–U8`):** Offline User manual expanded to **13 guides**, strict layered Back order, zero `INTERNET` permission & NOT `testOnly` verified in merged release manifest.
+- **Verified:** **29/29** unit tests passing, `lintVitalRelease` clean, **`3.1 MB`** signed R8 release APK.
+
+---
+
 ## [v2.2.0] — 2026-12-28 (Upgraded Today Usage Ring + Optional Auto Reduce · 3.0 MB)
 ### Changed / Added
 - **Upgraded `TodayUsageRing` (`TodayUsageRing.kt` + `TodayUsageRingMath.kt`):**

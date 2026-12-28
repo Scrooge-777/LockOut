@@ -9,8 +9,10 @@ import android.os.Build
 import android.os.PowerManager
 import com.lockout.app.data.db.DailyStatsEntity
 import com.lockout.app.data.db.DailyUsageEntity
+import com.lockout.app.data.db.HourlyUsageEntity
 import com.lockout.app.data.db.LockOutDatabase
 import com.lockout.app.data.prefs.AppPrefs
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -29,7 +31,8 @@ data class TodayUsageSummary(
     val totalForegroundMillis: Long,
     val phoneUnlocks: Int,
     val currentForegroundPackage: String?,
-    val apps: List<AppUsageSnapshot>
+    val apps: List<AppUsageSnapshot>,
+    val dataUnavailable: Boolean = false
 )
 
 /**
@@ -55,123 +58,87 @@ class UsageTracker(
     private var cachedExcludedPackages: Set<String>? = null
     @Volatile
     private var cachedExcludedAtMs: Long = 0L
+    @Volatile
+    private var lastKnownSummary: TodayUsageSummary? = null
 
     suspend fun refreshTodayUsage(): TodayUsageSummary = withContext(Dispatchers.IO) {
         val zone = ZoneId.systemDefault()
         val epochDay = clockGuard.currentEpochDay(zoneId = zone)
         val today = LocalDate.ofEpochDay(epochDay)
         val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val nowMs = System.currentTimeMillis()
+        val clampedEndMs = minOf(nowMs, endOfDayMs)
 
-        // Prune history older than 30 days once per day
+        // R2: Retain daily totals for 13 months (~395 days); retain hourly & detail tables for 30 days
         if (prefs.lastPruneEpochDay != epochDay) {
-            val cutoff = epochDay - 30L
-            db.dailyUsageDao().pruneOlderThan(cutoff)
-            db.dailyStatsDao().pruneOlderThan(cutoff)
-            db.dailyPassDao().pruneOlderThan(cutoff)
-            db.openReasonDao().pruneOlderThan(cutoff)
+            val dailyCutoff = epochDay - 395L
+            val detailCutoff = epochDay - 30L
+            db.dailyUsageDao().pruneOlderThan(dailyCutoff)
+            db.dailyStatsDao().pruneOlderThan(dailyCutoff)
+            db.hourlyUsageDao().pruneOlderThan(detailCutoff)
+            db.dailyPassDao().pruneOlderThan(detailCutoff)
+            db.openReasonDao().pruneOlderThan(detailCutoff)
             prefs.lastPruneEpochDay = epochDay
         }
 
+        // R3: Handle missing Usage Access without overwriting DB or resetting limits
         if (!PermissionChecker.hasUsageStatsPermission(context)) {
+            val fallback = lastKnownSummary?.takeIf { it.epochDay == epochDay }
+            if (fallback != null) {
+                return@withContext fallback.copy(dataUnavailable = true)
+            }
+            val savedRows = db.dailyUsageDao().getForDay(epochDay)
+            val pm = context.packageManager
+            val savedSnaps = savedRows.sortedByDescending { it.foregroundMillis }.map { item ->
+                AppUsageSnapshot(
+                    packageName = item.packageName,
+                    appLabel = resolveAppLabel(pm, item.packageName),
+                    foregroundMillis = item.foregroundMillis,
+                    openCount = item.openCount,
+                    isNeverLock = NeverLockAllowlist.isNeverLock(context, item.packageName)
+                )
+            }
             return@withContext TodayUsageSummary(
                 epochDay = epochDay,
-                totalForegroundMillis = 0L,
+                totalForegroundMillis = savedSnaps.sumOf { it.foregroundMillis },
                 phoneUnlocks = db.dailyStatsDao().getForDay(epochDay)?.phoneUnlocks ?: 0,
                 currentForegroundPackage = null,
-                apps = emptyList()
+                apps = savedSnaps,
+                dataUnavailable = true
             )
         }
 
         val excludedPackages = resolveExcludedPackages()
         backfillPast6DaysIfNeeded(epochDay, zone, excludedPackages, nowMs)
-        val events = usageStatsManager.queryEvents(startOfDayMs, nowMs)
-        val event = UsageEvents.Event()
-
-        val activeStarts = mutableMapOf<String, Long>()
-        val totals = mutableMapOf<String, Long>()
-        val openTracker = OpenCountTracker(mergeWindowMs = 3_000L)
-        var lastForegroundPkg: String? = null
-        var screenInteractive = powerManager.isInteractive
-        var keyguardUnlocks = 0
-
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            val ts = event.timeStamp
-            val isTransient = isTransientOverlayPackage(pkg)
-
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (pkg !in excludedPackages) {
-                        // Close any other open app session that didn't emit PAUSED yet
-                        val stale = activeStarts.keys.filter { it != pkg }
-                        for (other in stale) {
-                            val s = activeStarts.remove(other)
-                            if (s != null && ts > s) {
-                                totals[other] = (totals[other] ?: 0L) + (ts - s)
-                            }
-                            openTracker.onAppLeft(other, ts)
-                        }
-                        if (pkg !in activeStarts) {
-                            activeStarts[pkg] = ts
-                        }
-                        openTracker.onAppResumed(pkg, ts, isTransient)
-                    } else if (!isTransient) {
-                        for ((activePkg, s) in activeStarts) {
-                            if (ts > s) totals[activePkg] = (totals[activePkg] ?: 0L) + (ts - s)
-                        }
-                        activeStarts.clear()
-                        openTracker.onExcludedHomeOrLockOut(ts)
-                    }
-                    lastForegroundPkg = pkg
-                }
-
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val start = activeStarts.remove(pkg)
-                    if (start != null && ts > start && pkg !in excludedPackages) {
-                        totals[pkg] = (totals[pkg] ?: 0L) + (ts - start)
-                    }
-                    if (!isTransient) {
-                        openTracker.onAppLeft(pkg, ts)
-                    }
-                    if (lastForegroundPkg == pkg) {
-                        lastForegroundPkg = null
-                    }
-                }
-
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-                UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                    screenInteractive = false
-                    for ((activePkg, start) in activeStarts) {
-                        if (ts > start && activePkg !in excludedPackages) {
-                            totals[activePkg] = (totals[activePkg] ?: 0L) + (ts - start)
-                        }
-                    }
-                    activeStarts.clear()
-                    lastForegroundPkg = null
-                    openTracker.onScreenOff(ts)
-                }
-
-                UsageEvents.Event.SCREEN_INTERACTIVE -> {
-                    screenInteractive = true
-                }
-
-                UsageEvents.Event.KEYGUARD_HIDDEN -> {
-                    keyguardUnlocks++
-                }
-            }
+        val rawEvents = queryRawEvents(startOfDayMs, clampedEndMs)
+        // R3: If queryEvents returned null (e.g. locked device / binder blip), keep last known usage safely
+        if (rawEvents == null) {
+            val fallback = lastKnownSummary?.takeIf { it.epochDay == epochDay }
+            if (fallback != null) return@withContext fallback.copy(dataUnavailable = true)
+            return@withContext TodayUsageSummary(
+                epochDay = epochDay,
+                totalForegroundMillis = db.dailyUsageDao().getForDay(epochDay).sumOf { it.foregroundMillis },
+                phoneUnlocks = db.dailyStatsDao().getForDay(epochDay)?.phoneUnlocks ?: 0,
+                currentForegroundPackage = null,
+                apps = emptyList(),
+                dataUnavailable = true
+            )
         }
-        val opens = openTracker.counts
 
-        if (screenInteractive) {
-            for ((activePkg, start) in activeStarts) {
-                if (nowMs > start && activePkg !in excludedPackages) {
-                    totals[activePkg] = (totals[activePkg] ?: 0L) + (nowMs - start)
-                }
-            }
-        }
+        val replay = UsageEventReplayer.replay(
+            events = rawEvents,
+            excludedPackages = excludedPackages,
+            windowStartMs = startOfDayMs,
+            windowEndMs = clampedEndMs,
+            isInteractiveNow = powerManager.isInteractive,
+            zoneId = zone
+        )
+
+        val totals = replay.dailyMillisByPkg
+        val opens = replay.openCountsByPkg
+        val keyguardUnlocks = replay.keyguardUnlocks
+        val lastForegroundPkg = replay.lastForegroundPackage
 
         val pm = context.packageManager
         val entities = totals.entries
@@ -185,7 +152,25 @@ class UsageTracker(
                     lastUpdatedEpochMs = nowMs
                 )
             }
-        db.dailyUsageDao().upsertAll(entities)
+        if (entities.isNotEmpty()) {
+            db.dailyUsageDao().upsertAll(entities)
+        }
+
+        // R2: Persist per-app hourly buckets for 7x24 heatmap & 30-day detail history
+        val hourlyEntities = replay.hourlyMillisByPkg.entries
+            .filter { it.value > 0L }
+            .map { (key, ms) ->
+                HourlyUsageEntity(
+                    epochDay = epochDay,
+                    hour = key.first,
+                    packageName = key.second,
+                    foregroundMillis = ms
+                )
+            }
+        if (hourlyEntities.isNotEmpty()) {
+            db.hourlyUsageDao().deleteForDay(epochDay)
+            db.hourlyUsageDao().upsertAll(hourlyEntities)
+        }
 
         val existingStats = db.dailyStatsDao().getForDay(epochDay) ?: DailyStatsEntity(epochDay = epochDay)
         val mergedUnlocks = maxOf(existingStats.phoneUnlocks, keyguardUnlocks)
@@ -205,13 +190,38 @@ class UsageTracker(
                 )
             }
 
-        TodayUsageSummary(
+        val summary = TodayUsageSummary(
             epochDay = epochDay,
             totalForegroundMillis = snapshots.sumOf { it.foregroundMillis },
             phoneUnlocks = mergedUnlocks,
-            currentForegroundPackage = if (screenInteractive) lastForegroundPkg else null,
-            apps = snapshots
+            currentForegroundPackage = lastForegroundPkg,
+            apps = snapshots,
+            dataUnavailable = false
         )
+        lastKnownSummary = summary
+        summary
+    }
+
+    private fun queryRawEvents(startMs: Long, endMs: Long): List<RawUsageEvent>? {
+        val events = runCatching { usageStatsManager.queryEvents(startMs, endMs) }.getOrNull() ?: return null
+        val out = mutableListOf<RawUsageEvent>()
+        val ev = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(ev)
+            val pkg = ev.packageName ?: continue
+            val mapped = when (ev.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> ReplayEventType.RESUMED
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED -> ReplayEventType.PAUSED_OR_STOPPED
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.DEVICE_SHUTDOWN -> ReplayEventType.SCREEN_OFF_OR_SHUTDOWN
+                UsageEvents.Event.SCREEN_INTERACTIVE -> ReplayEventType.SCREEN_ON
+                UsageEvents.Event.KEYGUARD_HIDDEN -> ReplayEventType.KEYGUARD_HIDDEN
+                else -> continue
+            }
+            out.add(RawUsageEvent(pkg, ev.timeStamp, mapped, isTransientOverlayPackage(pkg)))
+        }
+        return out
     }
 
     private suspend fun backfillPast6DaysIfNeeded(
@@ -296,65 +306,32 @@ class UsageTracker(
 
     suspend fun getHourlyUsageToday(): List<Long> = withContext(Dispatchers.IO) {
         val buckets = LongArray(24)
+        val epochDay = clockGuard.currentEpochDay(zoneId = ZoneId.systemDefault())
+        val saved = db.hourlyUsageDao().getForDay(epochDay)
+        if (saved.isNotEmpty()) {
+            for (row in saved) {
+                if (row.hour in 0..23) buckets[row.hour] += row.foregroundMillis
+            }
+            return@withContext buckets.toList()
+        }
         if (!PermissionChecker.hasUsageStatsPermission(context)) {
             return@withContext buckets.toList()
         }
         val zone = ZoneId.systemDefault()
-        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
         val today = LocalDate.ofEpochDay(epochDay)
         val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val nowMs = System.currentTimeMillis()
-        val excluded = resolveExcludedPackages()
-
-        val events = usageStatsManager.queryEvents(startOfDayMs, nowMs)
-        val event = UsageEvents.Event()
-        val activeStarts = mutableMapOf<String, Long>()
-        var screenInteractive = powerManager.isInteractive
-
-        fun addInterval(startMs: Long, endMs: Long) {
-            if (endMs <= startMs) return
-            var cursor = startMs
-            while (cursor < endMs) {
-                val zdt = java.time.Instant.ofEpochMilli(cursor).atZone(zone)
-                val hour = zdt.hour.coerceIn(0, 23)
-                val nextHourMs = zdt.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
-                    .plusHours(1).toInstant().toEpochMilli()
-                val segEnd = minOf(endMs, nextHourMs)
-                buckets[hour] += (segEnd - cursor).coerceAtLeast(0L)
-                cursor = segEnd
-            }
-        }
-
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            val ts = event.timeStamp
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (pkg !in excluded) activeStarts[pkg] = ts
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val s = activeStarts.remove(pkg)
-                    if (s != null && pkg !in excluded) addInterval(s, ts)
-                }
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-                UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                    screenInteractive = false
-                    for ((p, s) in activeStarts) {
-                        if (p !in excluded) addInterval(s, ts)
-                    }
-                    activeStarts.clear()
-                }
-                UsageEvents.Event.SCREEN_INTERACTIVE -> {
-                    screenInteractive = true
-                }
-            }
-        }
-        if (screenInteractive) {
-            for ((p, s) in activeStarts) {
-                if (p !in excluded) addInterval(s, nowMs)
-            }
+        val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val rawEvents = queryRawEvents(startOfDayMs, minOf(System.currentTimeMillis(), endOfDayMs)) ?: return@withContext buckets.toList()
+        val replay = UsageEventReplayer.replay(
+            events = rawEvents,
+            excludedPackages = resolveExcludedPackages(),
+            windowStartMs = startOfDayMs,
+            windowEndMs = minOf(System.currentTimeMillis(), endOfDayMs),
+            isInteractiveNow = powerManager.isInteractive,
+            zoneId = zone
+        )
+        for ((key, ms) in replay.hourlyMillisByPkg) {
+            if (key.first in 0..23) buckets[key.first] += ms
         }
         buckets.toList()
     }

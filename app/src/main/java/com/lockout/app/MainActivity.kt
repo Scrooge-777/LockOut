@@ -111,6 +111,11 @@ class MainActivity : ComponentActivity() {
                 var showOnboarding by remember { mutableStateOf(!app.prefs.onboardingCompleted) }
                 var showSettings by remember { mutableStateOf(false) }
                 var showHelp by remember { mutableStateOf(false) }
+                var showHealth by remember { mutableStateOf(false) }
+                var showProtection by remember { mutableStateOf(false) }
+                var showFocusRules by remember { mutableStateOf(false) }
+                var showBreakdown by remember { mutableStateOf(false) }
+                var prefillWeakestHour by remember { mutableStateOf<Int?>(null) }
                 var editAllApps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var inspectedApp by remember {
@@ -149,13 +154,24 @@ class MainActivity : ComponentActivity() {
                 val pendingRuleChanges by app.database.pendingChangeDao().observeRuleChanges().collectAsState(initial = emptyList())
                 val pendingGroupChanges by app.database.pendingChangeDao().observeGroupChanges().collectAsState(initial = emptyList())
 
-                // Phone Back closes sheet/subscreen, returns to Today from other tabs, exits only from Today
+                val schedules by app.database.scheduleDao().observeAll().collectAsState(initial = emptyList())
+                val quarantinedApps by app.database.quarantinedAppDao().observeActive().collectAsState(initial = emptyList())
+                val replacementTasks by app.database.replacementTaskDao().observeAll().collectAsState(initial = emptyList())
+
+                // Phone Back closes dialog -> sheet -> inner screen -> Settings -> Today -> exit
                 BackHandler(
-                    enabled = inspectedApp != null || editAllApps != null || showHelp || showSettings || (!showOnboarding && selectedTab != 0)
+                    enabled = inspectedApp != null || editAllApps != null || showBreakdown || showFocusRules || showProtection || showHealth || showHelp || showSettings || (!showOnboarding && selectedTab != 0)
                 ) {
                     when {
                         inspectedApp != null -> inspectedApp = null
                         editAllApps != null -> editAllApps = null
+                        showBreakdown -> showBreakdown = false
+                        showFocusRules -> {
+                            showFocusRules = false
+                            prefillWeakestHour = null
+                        }
+                        showProtection -> showProtection = false
+                        showHealth -> showHealth = false
                         showHelp -> showHelp = false
                         showSettings -> showSettings = false
                         selectedTab != 0 -> selectedTab = 0
@@ -315,6 +331,68 @@ class MainActivity : ComponentActivity() {
 
                     showHelp -> HelpScreen(onBack = { showHelp = false })
 
+                    showHealth -> com.lockout.app.ui.settings.HealthScreen(
+                        permissions = permissions,
+                        lastHeartbeatEpochMs = app.prefs.lastHeartbeatEpochMs,
+                        lastLockFiredEpochMs = app.prefs.lastLockFiredEpochMs,
+                        lastLockFiredPkg = app.prefs.lastLockFiredPkg,
+                        isDeviceOwner = com.lockout.app.domain.DeviceOwnerManager.isDeviceOwner(this),
+                        hasWriteSecureSettings = com.lockout.app.domain.GrayscaleController.hasPermission(this),
+                        onOpenOnboarding = {
+                            showHealth = false
+                            showOnboarding = true
+                        },
+                        onBack = { showHealth = false }
+                    )
+
+                    showProtection -> com.lockout.app.ui.settings.ProtectionScreen(
+                        prefs = app.prefs,
+                        settingsDay = settingsDay,
+                        isSettingsDay = isSettingsDay,
+                        onBack = { showProtection = false }
+                    )
+
+                    showFocusRules -> com.lockout.app.ui.limits.FocusAndSchedulesScreen(
+                        prefs = app.prefs,
+                        groups = groups,
+                        schedules = schedules,
+                        quarantinedApps = quarantinedApps,
+                        tasks = replacementTasks,
+                        settingsDay = settingsDay,
+                        isSettingsDay = isSettingsDay,
+                        nowElapsedMs = nowElapsedMs,
+                        nowEpochMs = nowEpochMs,
+                        prefillWeakestHour = prefillWeakestHour,
+                        onAddSchedule = { sched -> app.database.scheduleDao().upsert(sched) },
+                        onToggleSchedule = { sched, en -> app.database.scheduleDao().upsert(sched.copy(isEnabled = en)) },
+                        onDeleteSchedule = { sched -> app.database.scheduleDao().deleteById(sched.scheduleId) },
+                        onReleaseQuarantined = { pkg -> app.database.quarantinedAppDao().release(pkg) },
+                        onAddTask = { title ->
+                            app.database.replacementTaskDao().upsert(
+                                com.lockout.app.data.db.ReplacementTaskEntity(title = title)
+                            )
+                        },
+                        onDeleteTask = { id -> app.database.replacementTaskDao().deleteById(id) },
+                        onBack = {
+                            showFocusRules = false
+                            prefillWeakestHour = null
+                        }
+                    )
+
+                    showBreakdown -> com.lockout.app.ui.stats.BreakdownScreen(
+                        database = app.database,
+                        prefs = app.prefs,
+                        todayEpochDay = epochDay,
+                        todayTotalMillis = usageSummary?.totalForegroundMillis ?: 0L,
+                        onCreateScheduleForHour = { hr ->
+                            prefillWeakestHour = hr
+                            showBreakdown = false
+                            showFocusRules = true
+                        },
+                        onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
+                        onBack = { showBreakdown = false }
+                    )
+
                     showSettings -> SettingsScreen(
                         themeMode = themeMode,
                         useMaterialYou = useMaterialYou,
@@ -378,6 +456,9 @@ class MainActivity : ComponentActivity() {
                             selectedTab = 1
                         },
                         onOpenHelp = { showHelp = true },
+                        onOpenHealth = { showHealth = true },
+                        onOpenProtection = { showProtection = true },
+                        onOpenFocusRules = { showFocusRules = true },
                         onBack = { showSettings = false }
                     )
 
@@ -467,7 +548,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = { showSettings = true },
                                     onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
                                     onOpenLimitsTab = { selectedTab = 1 },
-                                    onFixPermissions = { showOnboarding = true },
+                                    onFixPermissions = { showHealth = true },
+                                    onOpenBreakdown = { showBreakdown = true },
+                                    onOpenFocusRules = { showFocusRules = true },
                                     bottomPadding = bottomPad
                                 )
 

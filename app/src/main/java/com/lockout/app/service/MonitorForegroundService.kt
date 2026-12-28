@@ -75,7 +75,12 @@ class MonitorForegroundService : Service() {
             while (isActive) {
                 runCatching {
                     val nowElapsed = SystemClock.elapsedRealtime()
+                    val nowWall = System.currentTimeMillis()
                     val currentDay = app.clockGuard.currentEpochDay()
+
+                    // R4: Record live engine heartbeat
+                    app.prefs.lastHeartbeatElapsedMs = nowElapsed
+                    app.prefs.lastHeartbeatEpochMs = nowWall
 
                     // Run rollover & Auto Reduce on day change or once every 60s
                     if (currentDay != lastRolloverEpochDay || nowElapsed - lastRolloverCheckMs >= 60_000L) {
@@ -85,6 +90,7 @@ class MonitorForegroundService : Service() {
                     }
 
                     if (!pm.isInteractive) {
+                        com.lockout.app.domain.GrayscaleController.restoreIfOwned(this@MonitorForegroundService, app.prefs)
                         countdownOverlay.dismiss()
                         warningPkg = null
                         lastForegroundPkg = null
@@ -109,6 +115,7 @@ class MonitorForegroundService : Service() {
                         when (eval) {
                             is LockEvaluation.Locked -> {
                                 // Lock IMMEDIATELY at limit — warning NEVER grants extra grace time
+                                com.lockout.app.domain.GrayscaleController.restoreIfOwned(this@MonitorForegroundService, app.prefs)
                                 countdownOverlay.dismiss()
                                 warningPkg = null
                                 lastForegroundPkg = null
@@ -116,6 +123,12 @@ class MonitorForegroundService : Service() {
                             }
                             is LockEvaluation.Allowed -> {
                                 val remMs = eval.minRemainingMillis
+                                // F9: Grayscale when <= 5 min left on a limited app; restore otherwise
+                                if (remMs != null && remMs in 1L..5 * 60_000L) {
+                                    com.lockout.app.domain.GrayscaleController.enableIfAllowed(this@MonitorForegroundService, app.prefs)
+                                } else {
+                                    com.lockout.app.domain.GrayscaleController.restoreIfOwned(this@MonitorForegroundService, app.prefs)
+                                }
                                 if (remMs != null && remMs in 1L..WARNING_WINDOW_MS) {
                                     // Early 30s warning BEFORE reaching the limit (counts down remaining time only)
                                     val secLeft = ((remMs + 999L) / 1000L).toInt().coerceIn(1, 30)
@@ -133,6 +146,7 @@ class MonitorForegroundService : Service() {
                             }
                         }
                     } else {
+                        com.lockout.app.domain.GrayscaleController.restoreIfOwned(this@MonitorForegroundService, app.prefs)
                         countdownOverlay.dismiss()
                         warningPkg = null
                     }
@@ -149,6 +163,10 @@ class MonitorForegroundService : Service() {
 
     private fun showLock(pkg: String, eval: LockEvaluation.Locked) {
         LockOutAccessibilityService.onLockScreenShown(pkg)
+        (application as? LockOutApp)?.prefs?.let { prefs ->
+            prefs.lastLockFiredEpochMs = System.currentTimeMillis()
+            prefs.lastLockFiredPkg = resolveLabel(pkg)
+        }
         LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,
@@ -189,6 +207,9 @@ class MonitorForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        (application as? LockOutApp)?.prefs?.let {
+            com.lockout.app.domain.GrayscaleController.restoreIfOwned(this, it)
+        }
         runCatching { unregisterReceiver(screenStateReceiver) }
         countdownOverlay.dismiss()
         serviceScope.cancel()

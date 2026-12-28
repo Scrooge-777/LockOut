@@ -470,7 +470,7 @@ class LockOutUnitTests {
     @Test
     fun helpManualCoversCategoriesAndSearchFiltersCorrectly() {
         val manual = com.lockout.app.domain.HelpManual
-        assertEquals(9, manual.entries.size)
+        assertEquals(13, manual.entries.size)
         assertEquals(manual.entries.size, manual.filter("").size)
 
         // Exact 9 required topics exist
@@ -707,5 +707,125 @@ class LockOutUnitTests {
 
         // Hit test near top clockwise hits segment 0
         assertEquals(0, math.hitTestSegment(dx = 40f, dy = -180f, arcs = arcs))
+    }
+
+    @Test
+    fun usageEventReplayerClipsToMidnightSplitsHoursAndTracksMultiActivityAsOne() {
+        val zone = java.time.ZoneId.of("UTC")
+        val dayStart = java.time.LocalDate.of(2026, 12, 28).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = dayStart + 24L * 3_600_000L
+        val events = listOf(
+            // Session starts before midnight (clipped), spans 00:00 -> 01:30 across hour boundary
+            com.lockout.app.domain.RawUsageEvent(
+                "com.instagram.android",
+                dayStart - 600_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED
+            ),
+            // Second activity in same package does NOT double-count open or break session
+            com.lockout.app.domain.RawUsageEvent(
+                "com.instagram.android",
+                dayStart + 30 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "com.instagram.android",
+                dayStart + 90 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.PAUSED_OR_STOPPED
+            ),
+            // Screen-off closes active session
+            com.lockout.app.domain.RawUsageEvent(
+                "com.google.android.youtube",
+                dayStart + 2 * 3_600_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "android",
+                dayStart + 2 * 3_600_000L + 10 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.SCREEN_OFF_OR_SHUTDOWN
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "android",
+                dayStart + 3 * 3_600_000L,
+                com.lockout.app.domain.ReplayEventType.KEYGUARD_HIDDEN
+            )
+        )
+        val res = com.lockout.app.domain.UsageEventReplayer.replay(
+            events = events,
+            excludedPackages = setOf("com.lockout.app"),
+            windowStartMs = dayStart,
+            windowEndMs = dayEnd,
+            isInteractiveNow = false,
+            zoneId = zone
+        )
+        assertEquals(90 * 60_000L, res.dailyMillisByPkg["com.instagram.android"])
+        assertEquals(60 * 60_000L, res.hourlyMillisByPkg[0 to "com.instagram.android"])
+        assertEquals(30 * 60_000L, res.hourlyMillisByPkg[1 to "com.instagram.android"])
+        assertEquals(1, res.openCountsByPkg["com.instagram.android"])
+        assertEquals(10 * 60_000L, res.dailyMillisByPkg["com.google.android.youtube"])
+        assertEquals(1, res.keyguardUnlocks)
+    }
+
+    @Test
+    fun friendCodeHasherGeneratesAndVerifiesSaltedHashOnly() {
+        val code = com.lockout.app.domain.FriendCodeHasher.generateCode()
+        val salt = com.lockout.app.domain.FriendCodeHasher.generateSaltHex()
+        val digest = com.lockout.app.domain.FriendCodeHasher.hash(code, salt)
+        assertTrue(digest.length == 64)
+        assertFalse(digest.contains(code.replace("-", "")))
+        assertTrue(com.lockout.app.domain.FriendCodeHasher.verify(code, salt, digest))
+        assertTrue(com.lockout.app.domain.FriendCodeHasher.verify(code.lowercase().replace("-", ""), salt, digest))
+        assertFalse(com.lockout.app.domain.FriendCodeHasher.verify("WRONG-CODE", salt, digest))
+    }
+
+    @Test
+    fun blockingFeaturesMathCoversFocusSchedulesMorningBudgetAndGrowingPause() {
+        val math = com.lockout.app.domain.BlockingFeaturesMath
+        // F5 Growing pause: 10, 20, 40, 60 cap
+        assertEquals(10, math.growingPauseSeconds(0))
+        assertEquals(20, math.growingPauseSeconds(1))
+        assertEquals(40, math.growingPauseSeconds(2))
+        assertEquals(60, math.growingPauseSeconds(3))
+        assertEquals(60, math.growingPauseSeconds(9))
+
+        // F1 Focus Now
+        assertTrue(math.isFocusNowActive(100_000L, 500_000L, 50_000L, 450_000L))
+        assertFalse(math.isFocusNowActive(100_000L, 500_000L, 120_000L, 510_000L))
+
+        // F2 Schedules (Mon–Fri 09:00–13:00)
+        val sched = com.lockout.app.data.db.ScheduleEntity(name = "Class", daysMask = 0b0011111, startMinute = 9 * 60, endMinute = 13 * 60)
+        assertTrue(math.isScheduleActive(sched, DayOfWeek.MONDAY, 10 * 60))
+        assertFalse(math.isScheduleActive(sched, DayOfWeek.SUNDAY, 10 * 60))
+        assertFalse(math.isScheduleActive(sched, DayOfWeek.MONDAY, 14 * 60))
+
+        // F3 Morning lock
+        assertTrue(math.isMorningLockActive(true, 45, 100L, 100L, 10_000L, 1_000_000L, 20 * 60_000L, 1_000_000L + 20 * 60_000L))
+        assertFalse(math.isMorningLockActive(true, 45, 100L, 100L, 10_000L, 1_000_000L, 50 * 60_000L, 1_000_000L + 50 * 60_000L))
+
+        // F4 Total daily budget
+        assertFalse(math.isTotalBudgetExceeded(120 * 60_000L, 0))
+        assertTrue(math.isTotalBudgetExceeded(90 * 60_000L, 90))
+        assertFalse(math.isTotalBudgetExceeded(89 * 60_000L, 90))
+    }
+
+    @Test
+    fun breakdownMathBucketsHeatmapFindsWeakestHourAndRespectsMinimumDataRules() {
+        val math = com.lockout.app.domain.BreakdownMath
+        assertEquals(0, math.minutesToBucket(0L))
+        assertEquals(1, math.minutesToBucket(10 * 60_000L))
+        assertEquals(2, math.minutesToBucket(20 * 60_000L))
+        assertEquals(3, math.minutesToBucket(35 * 60_000L))
+        assertEquals(4, math.minutesToBucket(50 * 60_000L))
+
+        val hourly = listOf(
+            com.lockout.app.data.db.HourlyUsageEntity(100L, 22, "com.instagram.android", 42 * 60_000L),
+            com.lockout.app.data.db.HourlyUsageEntity(100L, 12, "com.google.android.youtube", 15 * 60_000L)
+        )
+        assertEquals(22 to 42 * 60_000L, math.findWeakestHour(hourly))
+
+        // D4/D5 return null/empty instead of inventing missing history
+        org.junit.Assert.assertNull(math.biggestCategoryChange(emptyList(), emptyList()) { "Other" })
+        assertTrue(math.monthlyTrendPoints(List(10) {
+            com.lockout.app.data.db.DailyUsageEntity(it.toLong(), "a", 1000L, 1)
+        }).isEmpty())
     }
 }

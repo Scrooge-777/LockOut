@@ -68,6 +68,7 @@ fun TodayUsageRingCard(
     apps: List<AppUsageSnapshot>,
     totalForegroundMillis: Long,
     yesterdaySameTimeMillis: Long?,
+    onOpenBreakdown: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -98,6 +99,7 @@ fun TodayUsageRingCard(
         modifier = modifier
             .fillMaxWidth()
             .v2Card(24.dp)
+            .then(if (onOpenBreakdown != null) Modifier.clickable(onClickLabel = "Open screen time breakdown", onClick = onOpenBreakdown) else Modifier)
             .padding(horizontal = 18.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -349,6 +351,13 @@ fun TodayUsageRingCard(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+        if (onOpenBreakdown != null) {
+            Text(
+                text = "Tap card for breakdown ›",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

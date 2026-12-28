@@ -32,6 +32,14 @@ class LockOutApp : Application() {
         engine = LockOutEngine(this, database, prefs, clockGuard, usageTracker)
 
         SummaryReportWorker.schedule(this)
+        // F9: Crash-safe grayscale colour restoration
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { com.lockout.app.domain.GrayscaleController.restoreIfOwned(this, prefs) }
+            prevHandler?.uncaughtException(t, e)
+        }
+        // Also restore if app restarted after a previous crash while grayscale was active
+        com.lockout.app.domain.GrayscaleController.restoreIfOwned(this, prefs)
         if (prefs.onboardingCompleted) {
             MonitorForegroundService.start(this)
         }

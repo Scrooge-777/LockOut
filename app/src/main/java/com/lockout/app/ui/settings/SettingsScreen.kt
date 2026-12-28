@@ -97,6 +97,9 @@ fun SettingsScreen(
     onOpenPermissions: () -> Unit,
     onOpenLimits: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
+    onOpenHealth: () -> Unit = {},
+    onOpenProtection: () -> Unit = {},
+    onOpenFocusRules: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -346,9 +349,30 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Permissions
+            // 6. Permissions & Health & Strict Protection
             item {
-                SettingsCategoryCard(title = "Permissions") {
+                SettingsCategoryCard(title = "Protection & health") {
+                    SettingActionRow(
+                        title = "Protection health",
+                        subtitle = "Last heartbeat, last lock fired, battery & permissions.",
+                        actionLabel = "Open",
+                        onClick = onOpenHealth
+                    )
+                    RowDivider()
+                    SettingActionRow(
+                        title = "Strict protection (Device Owner)",
+                        subtitle = "OS-level uninstall lock, Friend Code & remaining bypasses.",
+                        actionLabel = "Open",
+                        onClick = onOpenProtection
+                    )
+                    RowDivider()
+                    SettingActionRow(
+                        title = "Focus & extra rules",
+                        subtitle = "Focus Now, Schedules, Morning lock, Quarantine, Tasks & Grayscale.",
+                        actionLabel = "Open",
+                        onClick = onOpenFocusRules
+                    )
+                    RowDivider()
                     SettingActionRow(
                         title = "Review permissions",
                         subtitle = "Check Usage, Overlay, Accessibility, Admin & battery.",
@@ -363,7 +387,7 @@ fun SettingsScreen(
                 SettingsCategoryCard(title = "User manual") {
                     SettingActionRow(
                         title = "User manual",
-                        subtitle = "All 9 guides — readable anytime, even when locked.",
+                        subtitle = "All 13 guides — readable anytime, even when locked.",
                         actionLabel = "Open",
                         onClick = onOpenHelp
                     )

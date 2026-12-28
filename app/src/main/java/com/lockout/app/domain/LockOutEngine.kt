@@ -40,12 +40,41 @@ class LockOutEngine(
     }
 
     suspend fun shouldShowPauseBeforeOpen(packageName: String): Boolean = withContext(Dispatchers.IO) {
-        if (!prefs.pauseBeforeOpenEnabled) return@withContext false
+        if (!prefs.pauseBeforeOpenEnabled && !prefs.growingPauseEnabled && !prefs.pickYourTimeEnabled) return@withContext false
         if (isDebugUnlockedNow() || NeverLockAllowlist.isNeverLock(context, packageName)) return@withContext false
         val grace = pauseGraceUntilElapsed[packageName] ?: 0L
         if (SystemClock.elapsedRealtime() < grace) return@withContext false
         val rule = db.appRuleDao().getByPackage(packageName) ?: return@withContext false
         rule.isEnabled && (rule.dailyLimitMinutes != null || rule.dailyOpenLimit != null || rule.sessionLimitMinutes != null)
+    }
+
+    fun nextGrowingPauseSeconds(packageName: String): Int {
+        val todayDay = clockGuard.currentEpochDay()
+        if (prefs.pauseOpenCountDay != todayDay) {
+            prefs.pauseOpenCountDay = todayDay
+            prefs.pauseOpenCountsCsv = ""
+        }
+        val map = prefs.pauseOpenCountsCsv.split(',')
+            .mapNotNull { entry ->
+                val parts = entry.split(':')
+                if (parts.size == 2) parts[0] to (parts[1].toIntOrNull() ?: 0) else null
+            }.toMap().toMutableMap()
+        val prev = map[packageName] ?: 0
+        map[packageName] = prev + 1
+        prefs.pauseOpenCountsCsv = map.entries.joinToString(",") { "${it.key}:${it.value}" }
+        return if (prefs.growingPauseEnabled) {
+            BlockingFeaturesMath.growingPauseSeconds(prev)
+        } else {
+            prefs.pauseDurationSeconds.coerceIn(3, 60)
+        }
+    }
+
+    fun allowPickYourTime(packageName: String, minutes: Int) {
+        val clamped = minutes.coerceIn(1, 10)
+        val expires = SystemClock.elapsedRealtime() + clamped * 60_000L
+        prefs.pickTimePkg = packageName
+        prefs.pickTimeExpiresElapsedMs = expires
+        allowAfterPause(packageName, clamped)
     }
 
     fun isDebugUnlockedNow(): Boolean {
@@ -160,6 +189,7 @@ class LockOutEngine(
 
         if (isNewDayRollover) {
             prefs.lastAutoReduceRolloverEpochDay = epochDay
+            db.quarantinedAppDao().releaseDue(epochDay)
             invalidateRuleCaches()
         }
 
@@ -281,11 +311,132 @@ class LockOutEngine(
         val todayUsageList = db.dailyUsageDao().getForDay(epochDay)
         val usageMap = todayUsageList.associateBy { it.packageName }
         val appUsage = usageMap[packageName]
+        val nowWallMs = System.currentTimeMillis()
+        val nowMinute = clockGuard.currentMinuteOfDay()
+        val todayDayOfWeek = LocalDate.ofEpochDay(epochDay).dayOfWeek
+
+        // F7: New app quarantine until Settings Day
+        val quarantine = db.quarantinedAppDao().get(packageName)
+        if (quarantine != null && !quarantine.released && epochDay < quarantine.releaseEpochDay) {
+            return@withContext LockEvaluation.Locked(
+                reason = LockReason.BEDTIME,
+                detailMessage = "New app quarantined until Settings Day",
+                unlockInfo = "Unlocks on Settings Day",
+                todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                canUsePass = false
+            )
+        }
 
         // Build group inputs for this package
         val memberGroupIds = db.appGroupDao().getGroupIdsForPackage(packageName).toSet()
         val allGroups = db.appGroupDao().getGroups().filter { it.groupId in memberGroupIds }
         val allMembers = db.appGroupDao().getAllMembers().groupBy { it.groupId }
+
+        // F1: Focus Now (non-cancellable block on chosen groups)
+        if (BlockingFeaturesMath.isFocusNowActive(
+                prefs.focusActiveUntilElapsedMs,
+                prefs.focusActiveUntilWallMs,
+                elapsedNow,
+                nowWallMs
+            )
+        ) {
+            val focusGroupIds = BlockingFeaturesMath.parseLongCsv(prefs.focusGroupIdsCsv)
+            if (memberGroupIds.any { it in focusGroupIds }) {
+                val remMin = (BlockingFeaturesMath.focusRemainingMillis(
+                    prefs.focusActiveUntilElapsedMs,
+                    prefs.focusActiveUntilWallMs,
+                    elapsedNow,
+                    nowWallMs
+                ) / 60_000L) + 1L
+                return@withContext LockEvaluation.Locked(
+                    reason = LockReason.GROUP_TIME_LIMIT,
+                    detailMessage = prefs.focusLabel.ifBlank { "Focus Now active" },
+                    unlockInfo = "Unlocks in ${remMin}m",
+                    todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                    canUsePass = false
+                )
+            }
+        }
+
+        // F2: Weekday Schedules (Class, Study, Exam week templates)
+        for (sched in db.scheduleDao().getAll()) {
+            if (!BlockingFeaturesMath.isScheduleActive(sched, todayDayOfWeek, nowMinute)) continue
+            val sGroups = BlockingFeaturesMath.parseLongCsv(sched.groupIdsCsv)
+            val sPkgs = BlockingFeaturesMath.parseStringCsv(sched.packageNamesCsv)
+            val hitsGroup = memberGroupIds.any { it in sGroups }
+            val hitsPkg = packageName in sPkgs
+            val hitsAllLimited = sGroups.isEmpty() && sPkgs.isEmpty() && rule?.isEnabled == true
+            if (hitsGroup || hitsPkg || hitsAllLimited) {
+                return@withContext LockEvaluation.Locked(
+                    reason = LockReason.BEDTIME,
+                    detailMessage = "Schedule: ${sched.name}",
+                    unlockInfo = String.format("Unlocks at %02d:%02d", (sched.endMinute / 60) % 24, sched.endMinute % 60),
+                    todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                    canUsePass = false
+                )
+            }
+        }
+
+        // F3: Morning lock (45m default after first unlock of day)
+        if (BlockingFeaturesMath.isMorningLockActive(
+                enabled = prefs.morningLockEnabled,
+                lockMinutes = prefs.morningLockMinutes,
+                firstUnlockDay = prefs.firstUnlockEpochDay,
+                todayDay = epochDay,
+                firstUnlockElapsedMs = prefs.firstUnlockElapsedMs,
+                firstUnlockWallMs = prefs.firstUnlockWallMs,
+                nowElapsedMs = elapsedNow,
+                nowWallMs = nowWallMs
+            )
+        ) {
+            val restrictedForMorning = (rule?.isEnabled == true) ||
+                memberGroupIds.isNotEmpty() ||
+                packageName in BlockingFeaturesMath.parseStringCsv(prefs.morningLockPackagesCsv)
+            if (restrictedForMorning) {
+                val remMin = (BlockingFeaturesMath.morningLockRemainingMillis(
+                    prefs.morningLockMinutes,
+                    prefs.firstUnlockElapsedMs,
+                    prefs.firstUnlockWallMs,
+                    elapsedNow,
+                    nowWallMs
+                ) / 60_000L) + 1L
+                return@withContext LockEvaluation.Locked(
+                    reason = LockReason.BEDTIME,
+                    detailMessage = "Morning lock active",
+                    unlockInfo = "Unlocks in ${remMin}m",
+                    todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                    canUsePass = false
+                )
+            }
+        }
+
+        // F4: Total daily budget across all limited apps
+        if (prefs.totalDailyBudgetMinutes > 0 && rule?.isEnabled == true) {
+            val limitedPkgs = db.appRuleDao().getAll().filter { it.isEnabled }.map { it.packageName }.toSet()
+            val combinedMs = limitedPkgs.sumOf { p -> usageMap[p]?.foregroundMillis ?: 0L }
+            if (BlockingFeaturesMath.isTotalBudgetExceeded(combinedMs, prefs.totalDailyBudgetMinutes)) {
+                return@withContext LockEvaluation.Locked(
+                    reason = LockReason.DAILY_TIME_LIMIT,
+                    detailMessage = "Total daily budget reached (${prefs.totalDailyBudgetMinutes}m)",
+                    unlockInfo = "Unlocks at midnight",
+                    todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                    canUsePass = false
+                )
+            }
+        }
+
+        // F6: Pick-your-time expiry lock
+        if (prefs.pickTimePkg == packageName && prefs.pickTimeExpiresElapsedMs > 0L && elapsedNow >= prefs.pickTimeExpiresElapsedMs) {
+            prefs.pickTimePkg = ""
+            prefs.pickTimeExpiresElapsedMs = 0L
+            return@withContext LockEvaluation.Locked(
+                reason = LockReason.SESSION_COOLDOWN,
+                detailMessage = "Chosen timer ended",
+                unlockInfo = "Close and try again later",
+                todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                canUsePass = false
+            )
+        }
 
         val groupInputs = allGroups.map { grp ->
             val pkgs = allMembers[grp.groupId].orEmpty().map { it.packageName }

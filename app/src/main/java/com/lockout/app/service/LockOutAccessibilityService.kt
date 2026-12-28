@@ -97,8 +97,8 @@ class LockOutAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 4. Browser website blocking (Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, DuckDuckGo)
-            if (pkg in BROWSER_PACKAGES && nowElapsed - lastCheckedUrlAtMs >= 300L) {
+            // 4. Browser website blocking (known + dynamically discovered installed browsers — A10)
+            if (isBrowserPackage(pkg) && nowElapsed - lastCheckedUrlAtMs >= 300L) {
                 lastCheckedUrlAtMs = nowElapsed
                 val urlText = extractBrowserUrl(rootInActiveWindow, pkg)
                 if (urlText != null) {
@@ -183,6 +183,10 @@ class LockOutAccessibilityService : AccessibilityService() {
 
     private fun launchLockScreen(pkg: String, eval: LockEvaluation.Locked, blockedUrl: String?) {
         onLockScreenShown(pkg)
+        (application as? LockOutApp)?.prefs?.let { prefs ->
+            prefs.lastLockFiredEpochMs = System.currentTimeMillis()
+            prefs.lastLockFiredPkg = resolveLabel(pkg)
+        }
         LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,
@@ -244,6 +248,11 @@ class LockOutAccessibilityService : AccessibilityService() {
             return value
         }
 
+        @Volatile
+        private var cachedDiscoveredBrowsers: Set<String> = emptySet()
+        @Volatile
+        private var discoveredAtMs: Long = 0L
+
         private val BROWSER_PACKAGES = setOf(
             "com.android.chrome",
             "com.brave.browser",
@@ -254,5 +263,24 @@ class LockOutAccessibilityService : AccessibilityService() {
             "com.opera.browser",
             "com.duckduckgo.mobile.android"
         )
+    }
+
+    private fun isBrowserPackage(pkg: String): Boolean {
+        if (pkg in BROWSER_PACKAGES) return true
+        val now = SystemClock.elapsedRealtime()
+        if (now - discoveredAtMs > 60_000L || cachedDiscoveredBrowsers.isEmpty()) {
+            discoveredAtMs = now
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://example.com")
+            ).addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+            val resolved = runCatching {
+                packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .toSet()
+            }.getOrDefault(emptySet())
+            cachedDiscoveredBrowsers = resolved
+        }
+        return pkg in cachedDiscoveredBrowsers
     }
 }

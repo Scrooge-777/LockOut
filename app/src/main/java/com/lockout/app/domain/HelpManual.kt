@@ -77,8 +77,36 @@ object HelpManual {
             id = "streaks_reports_backup",
             category = "Stats",
             title = "Streaks, reports and backup",
-            summary = "30-day history, Time Saved baseline, streaks, weekly summary, JSON backup.",
-            details = "History is kept for 30 days. Stats compares limited apps against their prior 7-day average baseline to calculate Saved (negative values count as 0m). Streaks count consecutive days spent within all app and group limits. Export JSON backups anytime; restore is unlocked only on your loosening day."
+            summary = "13-month totals, 30-day hourly detail, Time Saved, streaks & JSON backup.",
+            details = "Daily totals are kept for 13 months (395 days). Per-app hourly detail for the 7×24 heatmap is kept for 30 days. Stats compares limited apps against their prior 7-day average baseline to calculate Saved (negative values count as 0m). Export JSON backups anytime; restore opens only on Settings Day."
+        ),
+        HelpEntry(
+            id = "breakdown_page",
+            category = "Stats",
+            title = "Screen time breakdown",
+            summary = "Tap the Today ring card for weekly bars, goal gauge, heatmap & insights.",
+            details = "Tapping a ring slice or legend row previews that app inside the ring. Tapping the ring card itself opens Breakdown: week selector, daily goal half-circle gauge, 7×24 hourly heatmap (0, 1–15, 15–30, 30–45, 45–60 min), top 3 apps, biggest category shift vs 3-week average, monthly trend line (shown only once 14+ real days exist), and weakest hour shortcut to create a schedule."
+        ),
+        HelpEntry(
+            id = "focus_and_rules",
+            category = "Limits",
+            title = "Focus Now, schedules & friction",
+            summary = "Non-cancellable Focus Now, Exam week templates, Morning lock, Budget, Pause & Quarantine.",
+            details = "Open Settings → Focus & extra rules (or Today → Focus & rules): Focus Now locks chosen groups for 15–120m with no cancel. Schedules add weekday blocks including Class, Study, and Exam week. Morning lock holds limited apps for 45m after first unlock. Total daily budget caps combined limited-app time. Growing pause escalates 10s → 20s → 40s → 60s with Close app as the main button. Pick-your-time lets you choose 2, 5, or 10m on open. New app quarantine locks new non-essential apps until Settings Day. Do this instead tasks show on Lock and Pause screens. Grayscale near limit requires optional ADB permission WRITE_SECURE_SETTINGS and always restores colour on exit, crash, and reboot."
+        ),
+        HelpEntry(
+            id = "device_owner_protection",
+            category = "Help",
+            title = "Device Owner, Friend Code & remaining bypasses",
+            summary = "Optional OS-level uninstall lock, safe removal & honest limits.",
+            details = "In Settings → Strict protection, you can optionally enable Device Owner via ADB (no factory reset required, but remove Google/Samsung accounts temporarily and re-add right after). Back up your release signing key (.jks) first — without it you cannot update LockOut while Device Owner is active. Samsung Secure Folder, Dual Messenger, Samsung Pass, and Find My Mobile may be affected. When active, LockOut blocks uninstall, force-stop/clear data (API 30+), Safe Mode, Settings factory reset, and date/time change; USB debugging block is OFF by default. Remove Device Owner works on Settings Day or with an optional Friend Code (stored only as a salted SHA-256 hash). Remaining bypasses: recovery-mode factory reset, ADB when debugging is allowed, separately created Knox/Secure Folder profiles, and OS-level bugs."
+        ),
+        HelpEntry(
+            id = "health_screen",
+            category = "Help",
+            title = "Protection health",
+            summary = "Live heartbeat, last lock fired, Samsung battery & Fix buttons.",
+            details = "Open Settings → Protection health (or tap Fix on Today's warning card) to see every permission, last engine heartbeat timestamp, last lock fired, Samsung battery status, Device Owner state, and one-tap Fix links."
         ),
         HelpEntry(
             id = "troubleshooting",

@@ -19,9 +19,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingGroupChangeEntity::class,
         SessionStateEntity::class,
         OpenReasonEntity::class,
-        LimitHistoryEntity::class
+        LimitHistoryEntity::class,
+        HourlyUsageEntity::class,
+        ScheduleEntity::class,
+        QuarantinedAppEntity::class,
+        ReplacementTaskEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LockOutDatabase : RoomDatabase() {
@@ -34,6 +38,10 @@ abstract class LockOutDatabase : RoomDatabase() {
     abstract fun sessionStateDao(): SessionStateDao
     abstract fun openReasonDao(): OpenReasonDao
     abstract fun limitHistoryDao(): LimitHistoryDao
+    abstract fun hourlyUsageDao(): HourlyUsageDao
+    abstract fun scheduleDao(): ScheduleDao
+    abstract fun quarantinedAppDao(): QuarantinedAppDao
+    abstract fun replacementTaskDao(): ReplacementTaskDao
 
     companion object {
         @Volatile
@@ -116,6 +124,56 @@ abstract class LockOutDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hourly_usage (
+                        epochDay INTEGER NOT NULL,
+                        hour INTEGER NOT NULL,
+                        packageName TEXT NOT NULL,
+                        foregroundMillis INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(epochDay, hour, packageName)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS schedules (
+                        scheduleId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        daysMask INTEGER NOT NULL DEFAULT 31,
+                        startMinute INTEGER NOT NULL,
+                        endMinute INTEGER NOT NULL,
+                        groupIdsCsv TEXT NOT NULL DEFAULT '',
+                        packageNamesCsv TEXT NOT NULL DEFAULT '',
+                        isEnabled INTEGER NOT NULL DEFAULT 1
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS quarantined_apps (
+                        packageName TEXT NOT NULL PRIMARY KEY,
+                        appLabel TEXT NOT NULL,
+                        installedEpochDay INTEGER NOT NULL,
+                        releaseEpochDay INTEGER NOT NULL,
+                        released INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS replacement_tasks (
+                        taskId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LockOutDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -123,7 +181,7 @@ abstract class LockOutDatabase : RoomDatabase() {
                     LockOutDatabase::class.java,
                     "lockout.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

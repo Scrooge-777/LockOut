@@ -129,3 +129,46 @@ data class LimitHistoryEntity(
     val limitMinutes: Int,
     val source: String = "AUTO_REDUCE" // "MANUAL" or "AUTO_REDUCE"
 )
+
+// v5: Per-app hourly usage for 7x24 heatmap & 30-day detail retention
+@Entity(
+    tableName = "hourly_usage",
+    primaryKeys = ["epochDay", "hour", "packageName"]
+)
+data class HourlyUsageEntity(
+    val epochDay: Long,
+    val hour: Int, // 0..23
+    val packageName: String,
+    val foregroundMillis: Long = 0L
+)
+
+// v5: Weekday schedules (Class, Study, Exam week templates)
+@Entity(tableName = "schedules")
+data class ScheduleEntity(
+    @PrimaryKey(autoGenerate = true) val scheduleId: Long = 0L,
+    val name: String,
+    val daysMask: Int = 0b0011111, // bit 0=Mon .. bit 6=Sun
+    val startMinute: Int,
+    val endMinute: Int,
+    val groupIdsCsv: String = "",
+    val packageNamesCsv: String = "",
+    val isEnabled: Boolean = true
+)
+
+// v5: New app quarantine until Settings Day
+@Entity(tableName = "quarantined_apps")
+data class QuarantinedAppEntity(
+    @PrimaryKey val packageName: String,
+    val appLabel: String,
+    val installedEpochDay: Long,
+    val releaseEpochDay: Long,
+    val released: Boolean = false
+)
+
+// v5: "Do this instead" personal tasks shown on Lock & Pause screens
+@Entity(tableName = "replacement_tasks")
+data class ReplacementTaskEntity(
+    @PrimaryKey(autoGenerate = true) val taskId: Long = 0L,
+    val title: String,
+    val sortOrder: Int = 0
+)

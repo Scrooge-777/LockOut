@@ -92,6 +92,8 @@ fun TodayScreen(
     onInspectApp: (String, String) -> Unit,
     onOpenLimitsTab: () -> Unit,
     onFixPermissions: () -> Unit,
+    onOpenBreakdown: () -> Unit = {},
+    onOpenFocusRules: () -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
@@ -250,18 +252,52 @@ fun TodayScreen(
                 }
             }
 
-            // Upgraded TodayUsageRing card (real usage data, cap-safe gaps, tap-to-inspect, 2-col legend)
+            if (summary?.dataUnavailable == true) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .v2Card(18.dp)
+                            .clickable(onClick = onFixPermissions)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Usage data paused", style = MaterialTheme.typography.labelLarge, color = ElectricAmber)
+                            Text(
+                                "Showing last saved usage — existing limits remain active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = onFixPermissions) { Text("Fix") }
+                    }
+                }
+            }
+
+            // Upgraded TodayUsageRing card (real usage data, cap-safe gaps, tap slice to inspect, tap card for breakdown)
             item {
                 TodayUsageRingCard(
                     apps = apps,
                     totalForegroundMillis = summary?.totalForegroundMillis ?: 0L,
-                    yesterdaySameTimeMillis = yesterdaySameTimeMillis
+                    yesterdaySameTimeMillis = yesterdaySameTimeMillis,
+                    onOpenBreakdown = onOpenBreakdown
                 )
             }
 
             if (activeEffective.isNotEmpty()) {
                 item {
-                    SectionLabel("LIMITED APPS")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SectionLabel("LIMITED APPS")
+                        TextButton(onClick = onOpenFocusRules, modifier = Modifier.heightIn(min = 40.dp)) {
+                            Text("Focus & rules", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
                 items(activeEffective, key = { "limit_${it.packageName}" }) { eff ->
                     val pkg = eff.packageName
