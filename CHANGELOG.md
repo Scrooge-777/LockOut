@@ -2,6 +2,20 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v2.2.0] — 2026-12-28 (Upgraded Today Usage Ring + Optional Auto Reduce · 3.0 MB)
+### Changed / Added
+- **Upgraded `TodayUsageRing` (`TodayUsageRing.kt` + `TodayUsageRingMath.kt`):**
+  - Top 4 apps (`>= 3%`) + **Other** (`#565A7A`), colors `#C6FF3D`, `#3DD6F5`, `#FFB84D`, `#7B6CFF`.
+  - Round stroke caps with **cap-compensated `4°` visible gaps** (zero overlap even when thickened on tap), `6°` minimum segment, single app renders full `360°` ring with no gap, zero usage renders empty grey ring.
+  - Tap any segment or 2-column legend item to show `[app time, name · XX%]`; tap again (or tap center) to return to total; selected segment thickens (`20dp` vs `14dp`) while others dim.
+  - `700ms` sweep-in on open, smooth update transitions, respects system **Reduce motion**.
+  - Same-time-of-day comparison chip (`↓` lime / `↑` orange, hidden when no yesterday data).
+- **Optional Auto Reduce (`AppPrefs.kt`, `SettingsScreen.kt`, `AppDetailAndLimitSheet.kt`, `MainActivity.kt`):** hidden by default behind **Settings → Limits → Show Auto reduce** (still shown if an app already has Auto Reduce enabled).
+- **Clearer midnight unlock message (`AppDetailAndLimitSheet.kt`):** locked ring now reads **`until 12:00 AM`** with a plain-English explanation below it (`"Used X today (over Ym limit) — unlocks at midnight."`).
+- **Verified:** **25/25** unit tests passing (added `TodayUsageRingMath` suite), `lintVitalRelease` passed, **`3.0 MB`** R8 release APK.
+
+---
+
 ## [v2.1.0] — 2026-12-28 (Full Fix Spec P0 + P1 + P2 Complete · 3.0 MB)
 ### Fixed / Added
 - **P0 (`B01–B03`):** `EffectiveLimitResolver` single source of truth incl. group limits across all screens & widget; early 30s warning starting 30s *before* limit with 1s checks and zero extra grace; full engine + UI loosening enforcement across daily/open/session/cooldown/bedtime/domains/Auto Reduce/group member removal.

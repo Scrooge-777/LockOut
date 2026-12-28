@@ -11,9 +11,9 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v2.1.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-3.0%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v2.1.0)
-[![Tests](https://img.shields.io/badge/unit%20tests-24%2F24%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
+[![Version](https://img.shields.io/badge/version-v2.2.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-3.0%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v2.2.0)
+[![Tests](https://img.shields.io/badge/unit%20tests-25%2F25%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
 
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v2.2.0`](../../releases/tag/v2.2.0) | **Today Ring & Clarity (3.0 MB)** | Interactive `TodayUsageRing` (cap-safe `4°` round gaps, 2-col legend, tap inspect, 700ms sweep), Auto Reduce hidden behind Settings toggle, clear `"until 12:00 AM"` text, **25/25** tests |
 | [`v2.1.0`](../../releases/tag/v2.1.0) | **Full Fix Spec (P0–P2 · 3.0 MB)** | `EffectiveLimitResolver`, early 30s warning, full engine/UI loosening lock, `OpenCountTracker`, bar-aligned labels + tap readout, same-time yesterday diff, compact limit editor w/ repeat, 9-topic User manual, **24/24** tests |
 | [`v2.0.0`](../../releases/tag/v2.0.0) | **v2.0 Design Overhaul (2.9 MB)** | Exact v2.0 AMOLED obsidian/hairline UI across all screens, floating pill nav, gradient Stats bars, obsidian-to-indigo Lock/Pause screens, **20/20** tests |
 | [`v1.0.1`](../../releases/tag/v1.0.1) | **Live-Test Bug Fixes** | Always-allowed Phone row on Today, ring breathing room, consistent accent roles, cached Limits list + spinner, compact top bars, **20/20** tests |

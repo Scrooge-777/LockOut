@@ -80,6 +80,7 @@ fun AppDetailAndLimitSheet(
     limitHistory: List<LimitHistoryEntity> = emptyList(),
     isSettingsDay: Boolean = true,
     settingsDayName: String = "Sunday",
+    showAutoReduceOption: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (AppRuleEntity) -> Unit
 ) {
@@ -253,7 +254,7 @@ fun AppDetailAndLimitSheet(
                 }
                 val ringSubTop = when {
                     activeLimitMin == null || activeLimitMin <= 0 -> "Pick a limit below"
-                    isLocked -> "unlocks in"
+                    isLocked -> "until 12:00 AM"
                     isAppActiveNow -> "left · live"
                     else -> "paused"
                 }
@@ -300,6 +301,22 @@ fun AppDetailAndLimitSheet(
                             }
                         }
                     }
+                }
+
+                // Clear plain-English explanation when limit is below today's usage (explains why countdown shows midnight)
+                if (activeLimitMin != null && activeLimitMin > 0) {
+                    val explanation = if (isLocked) {
+                        "Used ${formatQuietDuration(todayUsageMillis)} today (over ${activeLimitMin}m limit) — unlocks at midnight."
+                    } else {
+                        "${activeLimitMin}m daily limit · ${formatQuietDuration(leftMs)} left today."
+                    }
+                    Text(
+                        text = explanation,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 // Compact time editor below ring (-5, tap to type, +5, long-press repeat)
@@ -413,18 +430,20 @@ fun AppDetailAndLimitSheet(
                     }
                 }
 
-                // Collapsible Auto reduce with one-line summary
-                AutoReduceSection(
-                    currentLimitMinutes = selectedDailyMin,
-                    config = autoReduceConfig,
-                    existingConfig = existingAutoReduce,
-                    isSettingsDay = isSettingsDay,
-                    settingsDayName = settingsDayName,
-                    todayEpochDay = todayEpochDay,
-                    history = limitHistory,
-                    collapsible = true,
-                    onConfigChange = { autoReduceConfig = it }
-                )
+                // Show Auto reduce only when enabled in Settings (or if this app already has it active)
+                if (showAutoReduceOption || existing?.autoReduceEnabled == true) {
+                    AutoReduceSection(
+                        currentLimitMinutes = selectedDailyMin,
+                        config = autoReduceConfig,
+                        existingConfig = existingAutoReduce,
+                        isSettingsDay = isSettingsDay,
+                        settingsDayName = settingsDayName,
+                        todayEpochDay = todayEpochDay,
+                        history = limitHistory,
+                        collapsible = true,
+                        onConfigChange = { autoReduceConfig = it }
+                    )
+                }
 
                 // Collapsed "More options"
                 Column(

@@ -658,4 +658,54 @@ class LockOutUnitTests {
         tracker.onAppResumed("com.yugahashimoto.andcode", 21_000L, isTransientOverlay = false)
         assertEquals(3, tracker.counts["com.yugahashimoto.andcode"])
     }
+
+    @Test
+    fun todayUsageRingMathHandlesMergeThresholdSingleAppZeroAndCapSafeGaps() {
+        val math = com.lockout.app.domain.TodayUsageRingMath
+        fun item(k: String, l: String, ms: Long) = com.lockout.app.domain.RingAppInput(k, l, ms)
+
+        // Zero usage -> empty segments
+        assertTrue(math.buildSegments(emptyList()).isEmpty())
+
+        // Single app -> full 360° ring with NO gap
+        val singleSegs = math.buildSegments(listOf(item("a", "AndCode", 60_000L)))
+        assertEquals(1, singleSegs.size)
+        val singleArcs = math.computeArcs(singleSegs, diameterPx = 400f, strokeWidthPx = 40f)
+        assertEquals(360f, singleArcs[0].sweepAngleDeg, 0.01f)
+
+        // Apps under 3% merge into Other; top 4 >= 3% keep exact spec colors
+        val segs = math.buildSegments(
+            listOf(
+                item("a", "AndCode", 500L),
+                item("b", "ShortDramas", 300L),
+                item("c", "Instagram", 120L),
+                item("d", "My Files", 50L),
+                item("e", "Tiny1", 15L), // 1.5% -> Other
+                item("f", "Tiny2", 15L)  // 1.5% -> Other
+            )
+        )
+        assertEquals(5, segs.size)
+        assertEquals(0xFFC6FF3DL, segs[0].colorArgb)
+        assertEquals(0xFF3DD6F5L, segs[1].colorArgb)
+        assertEquals(0xFFFFB84DL, segs[2].colorArgb)
+        assertEquals(0xFF7B6CFFL, segs[3].colorArgb)
+        assertEquals("Other", segs[4].label)
+        assertEquals(0xFF565A7AL, segs[4].colorArgb)
+        assertEquals(30L, segs[4].usageMillis)
+
+        // Round-cap-compensated gaps leave >= 4° visible gap (no overlap!) and min 6° sweep
+        val arcs = math.computeArcs(segs, diameterPx = 400f, strokeWidthPx = 40f)
+        val capsDeg = Math.toDegrees((2.0 * 40.0) / 400.0).toFloat()
+        for (i in arcs.indices) {
+            assertTrue("Arc $i sweep >= 6°", arcs[i].sweepAngleDeg >= 5.99f)
+            val next = arcs[(i + 1) % arcs.size]
+            var centerGap = (next.startAngleDeg - (arcs[i].startAngleDeg + arcs[i].sweepAngleDeg)) % 360f
+            if (centerGap < 0f) centerGap += 360f
+            val visibleGap = centerGap - capsDeg
+            assertTrue("Visible gap >= 3.9° (got $visibleGap)", visibleGap >= 3.9f)
+        }
+
+        // Hit test near top clockwise hits segment 0
+        assertEquals(0, math.hitTestSegment(dx = 40f, dy = -180f, arcs = arcs))
+    }
 }

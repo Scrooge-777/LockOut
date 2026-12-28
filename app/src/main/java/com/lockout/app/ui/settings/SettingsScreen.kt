@@ -82,6 +82,7 @@ fun SettingsScreen(
     pauseDurationSeconds: Int,
     askWhyEnabled: Boolean,
     protectionCheckEnabled: Boolean,
+    showAutoReduceOption: Boolean = false,
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
     debugUnlocked: Boolean,
@@ -90,6 +91,7 @@ fun SettingsScreen(
     onUpdateTheme: (ThemeMode, Boolean, Long) -> Unit,
     onUpdateBedtime: (Boolean, Int, Int) -> Unit,
     onUpdateNewOptions: (Boolean, Int, Boolean, Boolean) -> Unit,
+    onToggleShowAutoReduce: (Boolean) -> Unit = {},
     onExportBackup: suspend () -> String,
     onImportBackup: suspend (String) -> Result<Unit>,
     onOpenPermissions: () -> Unit,
@@ -228,8 +230,15 @@ fun SettingsScreen(
                         onClick = onOpenLimits
                     )
                     RowDivider()
+                    SettingSwitchRow(
+                        title = "Show Auto reduce",
+                        subtitle = "Show optional midnight step-down controls on app sheets.",
+                        checked = showAutoReduceOption,
+                        onCheckedChange = onToggleShowAutoReduce
+                    )
+                    RowDivider()
                     Text(
-                        text = "Tightening or adding limits works any day. Auto Reduce steps down per app or group at midnight.",
+                        text = "Tightening or adding limits works any day.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

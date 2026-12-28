@@ -250,101 +250,13 @@ fun TodayScreen(
                 }
             }
 
-            // Hero Bento Ring Card (exact v2.0 layout)
+            // Upgraded TodayUsageRing card (real usage data, cap-safe gaps, tap-to-inspect, 2-col legend)
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .v2Card(24.dp)
-                        .padding(horizontal = 20.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    QuietRingChart(
-                        segments = ringSegments,
-                        modifier = Modifier.size(168.dp),
-                        strokeWidth = 15.dp
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = formatQuietDuration(summary?.totalForegroundMillis ?: 0L),
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "today",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // P2: App names + durations + Other inside ring legend
-                    if (legendEntries.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            legendEntries.forEach { (label, ms, color) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = formatQuietDuration(ms),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // P2: Delta pill comparing today vs yesterday up to the same time of day
-                    val yesterdayMs = yesterdaySameTimeMillis ?: statsOverview?.yesterdayTotalForegroundMillis ?: 0L
-                    val todayMs = summary?.totalForegroundMillis ?: 0L
-                    if (yesterdayMs > 0L) {
-                        val diffMs = todayMs - yesterdayMs
-                        val isLess = diffMs <= 0L
-                        val suffix = if (yesterdaySameTimeMillis != null) "by now yesterday" else "vs yesterday"
-                        val diffLabel = when {
-                            abs(diffMs) < 60_000L -> "Same as $suffix"
-                            isLess -> "↓ ${formatQuietDuration(-diffMs)} vs $suffix"
-                            else -> "↑ ${formatQuietDuration(diffMs)} vs $suffix"
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                text = diffLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isLess) MaterialTheme.colorScheme.primary else ElectricLocked
-                            )
-                        }
-                    }
-                }
+                TodayUsageRingCard(
+                    apps = apps,
+                    totalForegroundMillis = summary?.totalForegroundMillis ?: 0L,
+                    yesterdaySameTimeMillis = yesterdaySameTimeMillis
+                )
             }
 
             if (activeEffective.isNotEmpty()) {

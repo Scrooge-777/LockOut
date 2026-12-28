@@ -120,6 +120,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_PROTECTION_CHECK, true)
         set(value) = prefs.edit().putBoolean(KEY_PROTECTION_CHECK, value).apply()
 
+    // Toggle to show/hide Auto reduce UI on app & group sheets (off by default for simplicity)
+    var showAutoReduceOption: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_AUTO_REDUCE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_AUTO_REDUCE, value).apply()
+
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_SETTINGS_DAY = "settings_day"
@@ -145,5 +150,6 @@ class AppPrefs(context: Context) {
         private const val KEY_PAUSE_DURATION_SEC = "pause_duration_sec"
         private const val KEY_ASK_WHY = "ask_why"
         private const val KEY_PROTECTION_CHECK = "protection_check"
+        private const val KEY_SHOW_AUTO_REDUCE = "show_auto_reduce"
     }
 }

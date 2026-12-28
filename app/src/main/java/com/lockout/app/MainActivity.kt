@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
                 var pauseDurationSec by remember { mutableIntStateOf(app.prefs.pauseDurationSeconds) }
                 var askWhy by remember { mutableStateOf(app.prefs.askWhyEnabled) }
                 var protectionCheck by remember { mutableStateOf(app.prefs.protectionCheckEnabled) }
+                var showAutoReduceOption by remember { mutableStateOf(app.prefs.showAutoReduceOption) }
 
                 val rules by app.database.appRuleDao().observeAll().collectAsState(initial = emptyList())
                 val groups by app.database.appGroupDao().observeGroups().collectAsState(initial = emptyList())
@@ -325,6 +326,7 @@ class MainActivity : ComponentActivity() {
                         pauseDurationSeconds = pauseDurationSec,
                         askWhyEnabled = askWhy,
                         protectionCheckEnabled = protectionCheck,
+                        showAutoReduceOption = showAutoReduceOption,
                         settingsDay = settingsDay,
                         isSettingsDay = isSettingsDay,
                         debugUnlocked = debugUnlocked,
@@ -360,6 +362,10 @@ class MainActivity : ComponentActivity() {
                             app.prefs.pauseDurationSeconds = pSec
                             app.prefs.askWhyEnabled = aWhy
                             app.prefs.protectionCheckEnabled = prot
+                        },
+                        onToggleShowAutoReduce = { enabled ->
+                            showAutoReduceOption = enabled
+                            app.prefs.showAutoReduceOption = enabled
                         },
                         onExportBackup = { BackupManager.exportJson(app.database, app.prefs) },
                         onImportBackup = { json -> BackupManager.importJson(json, app.database, app.prefs) },
@@ -568,6 +574,7 @@ class MainActivity : ComponentActivity() {
                         limitHistory = inspectedHistory,
                         isSettingsDay = isSettingsDay,
                         settingsDayName = settingsDayName,
+                        showAutoReduceOption = showAutoReduceOption,
                         onDismiss = { inspectedApp = null },
                         onSave = { proposed ->
                             inspectedApp = null
