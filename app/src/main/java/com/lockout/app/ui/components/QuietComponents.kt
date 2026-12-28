@@ -8,10 +8,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -37,11 +47,67 @@ data class RingSegment(
     val color: Color
 )
 
+/**
+ * Shared v2.0 card surface: #121423 rounded card with 1dp hairline border (#23263E).
+ */
+@Composable
+fun Modifier.v2Card(cornerRadius: Dp = 22.dp): Modifier {
+    val shape = RoundedCornerShape(cornerRadius)
+    return this
+        .clip(shape)
+        .background(MaterialTheme.colorScheme.surface)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+}
+
+/**
+ * Shared v2.0 segmented pill toggle (e.g. "Apps | Groups" and "Day | Week").
+ */
+@Composable
+fun V2SegmentedPill(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 42.dp
+) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEachIndexed { idx, label ->
+            val selected = idx == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(height - 6.dp)
+                    .clip(shape)
+                    .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                    .clickable { onSelect(idx) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun QuietRingChart(
     segments: List<RingSegment>,
     modifier: Modifier = Modifier,
-    strokeWidth: Dp = 18.dp,
+    strokeWidth: Dp = 16.dp,
     centerContent: @Composable () -> Unit
 ) {
     val emptyTrackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -74,12 +140,13 @@ fun QuietRingChart(
                 return@Canvas
             }
 
-            var startAngle = -90f
-            val gapDegrees = if (segments.count { it.value > 0f } > 1) 2.5f else 0f
+            val nonZeroCount = segments.count { it.value > 0f }
+            val gapDegrees = if (nonZeroCount > 1) 12f else 0f
+            var startAngle = -90f + gapDegrees / 2f
             for (seg in segments) {
                 if (seg.value <= 0f) continue
                 val rawSweep = (seg.value / total) * 360f * sweepProgress
-                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1f)
+                val sweep = (rawSweep - gapDegrees).coerceAtLeast(3f)
                 drawArc(
                     color = seg.color,
                     startAngle = startAngle,
@@ -109,7 +176,8 @@ private object AppIconCache {
 fun AppIconImage(
     packageName: String,
     contentDescription: String?,
-    size: Dp = 36.dp
+    size: Dp = 38.dp,
+    cornerRadius: Dp = 11.dp
 ) {
     val context = LocalContext.current
     val bitmap: ImageBitmap? = remember(packageName) {
@@ -125,7 +193,7 @@ fun AppIconImage(
             contentDescription = contentDescription,
             modifier = Modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(cornerRadius))
         )
     }
 }

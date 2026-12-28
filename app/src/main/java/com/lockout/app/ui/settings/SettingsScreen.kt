@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.lockout.app.BuildConfig
 import com.lockout.app.data.prefs.ThemeMode
 import com.lockout.app.domain.LiveTimerMath
+import com.lockout.app.ui.components.v2Card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,7 +194,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val swatches = listOf(0xFFC8FF4DL, 0xFF8B7CFFL, 0xFFFF8A65L, 0xFF4DD8FFL, 0xFFFFC65CL)
+                            val swatches = listOf(0xFFC6FF3DL, 0xFF7A6BFFL, 0xFFFF8A65L, 0xFF3DD6F5L, 0xFFFFB84DL)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -435,8 +436,7 @@ private fun SettingsCategoryCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .v2Card(22.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

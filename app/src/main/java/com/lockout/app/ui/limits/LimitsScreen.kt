@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +18,10 @@ import com.lockout.app.data.db.PendingRuleChangeEntity
 import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.ui.components.AutoReduceSection
+import com.lockout.app.ui.components.LockOutIcons
+import com.lockout.app.ui.components.V2SegmentedPill
+import com.lockout.app.ui.components.v2Card
+import com.lockout.app.ui.theme.ElectricViolet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,7 +182,43 @@ fun LimitsScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background
                 ),
-                title = { Text("Limits", style = MaterialTheme.typography.headlineMedium) }
+                title = {
+                    Text("Limits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                },
+                actions = {
+                    if (selectedPackages.isEmpty()) {
+                        val dayName = settingsDay.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                        val pendingCount = pendingRuleChanges.size + pendingGroupChanges.size
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                                .clickable { showSettingsDayDetails = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = LockOutIcons.LockClock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = buildString {
+                                    append(if (isSettingsDay) "Open · $dayName" else "Locked · $dayName")
+                                    if (pendingCount > 0) append(" ($pendingCount)")
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        TextButton(onClick = { onOpenEditAll(sortedFilteredApps) }) {
+                            Text("Edit all", color = ElectricViolet, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             )
         },
         floatingActionButton = {
@@ -204,9 +247,8 @@ fun LimitsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .v2Card(20.dp)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -223,40 +265,12 @@ fun LimitsScreen(
                         TextButton(onClick = { selectedPackages = emptySet() }) { Text("Cancel") }
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AssistChip(
-                        onClick = { showSettingsDayDetails = true },
-                        label = {
-                            val dayName = settingsDay.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                            val pendingCount = pendingRuleChanges.size + pendingGroupChanges.size
-                            Text(
-                                text = buildString {
-                                    append(if (isSettingsDay) "Settings day ($dayName)" else "Locked until $dayName")
-                                    if (pendingCount > 0) append(" · $pendingCount pending")
-                                },
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    )
-                    TextButton(onClick = { onOpenEditAll(sortedFilteredApps) }) {
-                        Text("Edit all limits")
-                    }
-                }
             }
-
-            Spacer(Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search apps") },
+                placeholder = { Text("Search apps...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -266,42 +280,50 @@ fun LimitsScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background
-            ) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Apps") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Groups") })
-            }
+            V2SegmentedPill(
+                options = listOf("Apps", "Groups"),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+
+            Spacer(Modifier.height(8.dp))
 
             if (selectedTab == 0) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 24.dp,
-                        end = 24.dp,
-                        top = 16.dp,
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 6.dp,
                         bottom = bottomPadding.calculateBottomPadding() + 24.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp),
+                                .heightIn(min = 44.dp)
+                                .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Show system apps", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Show system apps",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Switch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
                         }
                     }
@@ -342,11 +364,13 @@ fun LimitsScreen(
                         val rule = rulesMap[appItem.packageName]
                         val usedMs = usageMap[appItem.packageName]?.foregroundMillis ?: 0L
                         val isSelected = appItem.packageName in selectedPackages
+                        val limitMin = if (rule?.isEnabled == true) rule.dailyLimitMinutes else null
+                        val isAutoReduce = rule?.isEnabled == true && rule.autoReduceEnabled
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp)
+                                .v2Card(20.dp)
                                 .combinedClickable(
                                     onClick = {
                                         if (selectedPackages.isNotEmpty()) {
@@ -364,7 +388,8 @@ fun LimitsScreen(
                                             quickMenuApp = appItem
                                         }
                                     }
-                                ),
+                                )
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isSelected) {
@@ -375,12 +400,18 @@ fun LimitsScreen(
                                     modifier = Modifier.padding(end = 10.dp)
                                 )
                             }
-                            AppIconImage(packageName = appItem.packageName, contentDescription = appItem.label, size = 36.dp)
-                            Spacer(Modifier.width(14.dp))
+                            AppIconImage(
+                                packageName = appItem.packageName,
+                                contentDescription = appItem.label,
+                                size = 38.dp,
+                                cornerRadius = 11.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = appItem.label,
                                     style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -392,8 +423,37 @@ fun LimitsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
+                            // Right-side limit pill matching v2.0 design sheet
+                            val pillBg = when {
+                                limitMin == null -> MaterialTheme.colorScheme.surfaceVariant
+                                isAutoReduce -> MaterialTheme.colorScheme.primary
+                                else -> ElectricViolet
+                            }
+                            val pillFg = when {
+                                limitMin == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                isAutoReduce -> MaterialTheme.colorScheme.onPrimary
+                                else -> androidx.compose.ui.graphics.Color.White
+                            }
+                            val pillText = when (limitMin) {
+                                null -> "Off"
+                                else -> if (limitMin >= 60 && limitMin % 60 == 0) "${limitMin / 60}h" else "${limitMin}m"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(pillBg)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = pillText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = pillFg
+                                )
+                            }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surface)
                     }
                 }
             } else {
@@ -446,9 +506,10 @@ fun LimitsScreen(
                             val arSuffix = if (grp.autoReduceEnabled) {
                                 " · Auto -${grp.autoReduceStepMinutes}m ${AutoReduceFrequency.fromString(grp.autoReduceFrequency).label.lowercase()}"
                             } else ""
-                            Column(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .v2Card(20.dp)
                                     .clickable {
                                         editingGroup = grp
                                         prefilledGroupName = grp.name
@@ -459,16 +520,32 @@ fun LimitsScreen(
                                         }
                                         showGroupDialog = true
                                     }
-                                    .padding(vertical = 6.dp)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(grp.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "${grp.sharedDailyLimitMinutes}m shared daily · $count apps$arSuffix",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(grp.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "$count apps$arSuffix",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (grp.autoReduceEnabled) MaterialTheme.colorScheme.primary else ElectricViolet)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "${grp.sharedDailyLimitMinutes}m",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (grp.autoReduceEnabled) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White
+                                    )
+                                }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surface)
                         }
                     }
                 }

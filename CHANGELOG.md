@@ -2,6 +2,19 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v2.0.0] — 2026-12-28 (Pixel-Exact v2.0 Design Overhaul · 2.9 MB!)
+### Changed
+- **Unified v2.0 palette & surfaces (`Theme.kt`, `QuietComponents.kt`):** deep AMOLED obsidian (`#07080F`), slate cards (`#121423`) with `1dp` hairline borders (`#23263E`), electric lime (`#C6FF3D`), indigo (`#7A6BFF`), amber (`#FFB84D`), coral (`#FF5C72`), cyan (`#3DD6F5`).
+- **Floating rounded-pill bottom bar (`MainActivity.kt`):** bordered pill container with soft active lime glow across **Today**, **Limits**, and **Stats**.
+- **Today (`TodayScreen.kt`):** streak badge pill (`● Xd streak`), hero Bento card with rounded-gap segmented ring, centered dot legend, delta pill (`↓ ... vs yesterday`), uppercase `LIMITED APPS` cards with live tabular `HH:MM:SS left` + slim glowing bars, `MOST USED` bordered rows.
+- **Limits (`LimitsScreen.kt`, `EditAllLimitsScreen.kt`):** `Locked · Sun` pill + `Edit all` indigo link, rounded search pill, `Apps | Groups` segmented pill, bordered app & group cards with right-side `15m` / `30m` / `Off` pill badges.
+- **Stats (`StatsScreen.kt`):** `Day | Week` segmented pill in header, hero Bento card with **vertical indigo-to-lime gradient bars** (`0–23h` & 7-day), 3 equal bordered metric tiles, ranked app cards with **horizontal lime-to-indigo gradient bars**.
+- **Lock & Pause screens (`LockScreenActivity.kt`, `PauseOpenActivity.kt`):** obsidian-to-indigo vertical gradient (`#0A0B18 → #181448 → #2C2178`), white-framed rounded app icon, glowing lime draining ring wrapping outlined geometric padlock, bold tabular `HH:MM:SS` countdown, lime **Close app** pill.
+- **Settings, Help & Onboarding (`SettingsScreen.kt`, `HelpScreen.kt`, `OnboardingScreen.kt`):** hairline-bordered `v2Card` surfaces, rounded icon halo card, refreshed lime swatch (`#C6FF3D`).
+- **Verified:** **20/20** unit tests, `lintVitalRelease` passed, **`2.9 MB`** R8 release APK installed & launched live on Samsung (`Step 1 of 7`, zero `AndroidRuntime` crashes).
+
+---
+
 ## [v1.0.1] — 2026-12-28 (Live-Test Bug Fixes)
 ### Fixed (found during live Samsung on-device testing)
 - **Today `"Most used"`:** never-lock apps like `Call` no longer show a **Set limit** button — they display **Always allowed** instead (`TodayScreen.kt`).

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,10 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -58,10 +59,9 @@ import com.lockout.app.domain.TodayUsageSummary
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.QuietRingChart
 import com.lockout.app.ui.components.RingSegment
-import com.lockout.app.ui.components.formatDayCount
 import com.lockout.app.ui.components.formatQuietDuration
+import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricAmber
-import com.lockout.app.ui.theme.ElectricLime
 import com.lockout.app.ui.theme.ElectricLocked
 import com.lockout.app.ui.theme.QuietRingPalette
 import java.time.ZoneId
@@ -105,6 +105,7 @@ fun TodayScreen(
         }
     }
     val ringSegments = legendEntries.map { (_, ms, color) -> RingSegment(ms.toFloat(), color) }
+    val streak = statsOverview?.currentStreakDays ?: 0
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -117,29 +118,41 @@ fun TodayScreen(
                     scrolledContainerColor = MaterialTheme.colorScheme.background
                 ),
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("Today", style = MaterialTheme.typography.headlineMedium)
-                        val streak = statsOverview?.currentStreakDays ?: 0
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "${formatDayCount(streak)} streak",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 actions = {
+                    // Streak badge pill matching v2.0 mockup
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Text(
+                            text = "${streak}d streak",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
-                        Icon(imageVector = Icons.Outlined.Settings, contentDescription = "Settings")
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             )
@@ -150,8 +163,8 @@ fun TodayScreen(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = innerPadding.calculateTopPadding() + 4.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 20.dp
+                top = innerPadding.calculateTopPadding() + 6.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -160,9 +173,10 @@ fun TodayScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(ElectricAmber.copy(alpha = 0.16f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ElectricAmber.copy(alpha = 0.14f))
+                            .border(1.dp, ElectricAmber.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -172,7 +186,8 @@ fun TodayScreen(
                             } else {
                                 "DEBUG: Locks are paused"
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
                             color = ElectricAmber
                         )
                         TextButton(onClick = onResumeFromDebug) { Text("Stop") }
@@ -194,8 +209,7 @@ fun TodayScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(MaterialTheme.colorScheme.surface)
+                                .v2Card(18.dp)
                                 .clickable(onClick = onFixPermissions)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -204,8 +218,7 @@ fun TodayScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Protection warning",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = ElectricAmber
                                 )
                                 Text(
@@ -220,82 +233,84 @@ fun TodayScreen(
                 }
             }
 
-            // Compact Ring + Legend Card (less empty space)
+            // Hero Bento Ring Card (exact v2.0 layout)
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .v2Card(24.dp)
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    QuietRingChart(
+                        segments = ringSegments,
+                        modifier = Modifier.size(168.dp),
+                        strokeWidth = 15.dp
                     ) {
-                        QuietRingChart(
-                            segments = ringSegments,
-                            modifier = Modifier.size(152.dp),
-                            strokeWidth = 16.dp
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = formatQuietDuration(summary?.totalForegroundMillis ?: 0L),
-                                    fontSize = 23.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Text(
-                                    text = "today",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = formatQuietDuration(summary?.totalForegroundMillis ?: 0L),
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "today",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                    }
 
-                        // Ring Legend
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Centered color dot legend
+                    if (legendEntries.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (legendEntries.isEmpty()) {
-                                Text(
-                                    text = "No usage yet today",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            legendEntries.take(5).forEach { (_, _, color) ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
                                 )
-                            } else {
-                                legendEntries.forEach { (label, ms, color) ->
-                                    LegendRow(label = label, duration = formatQuietDuration(ms), dotColor = color)
-                                }
                             }
                         }
                     }
 
+                    // Delta pill vs yesterday
                     val yesterdayMs = statsOverview?.yesterdayTotalForegroundMillis ?: 0L
                     val todayMs = summary?.totalForegroundMillis ?: 0L
                     if (yesterdayMs > 0L) {
                         val diffMs = todayMs - yesterdayMs
-                        val diffText = when {
+                        val isLess = diffMs <= 0L
+                        val diffLabel = when {
                             abs(diffMs) < 60_000L -> "Same as yesterday"
-                            diffMs < 0L -> "${formatQuietDuration(-diffMs)} less than yesterday"
-                            else -> "${formatQuietDuration(diffMs)} more than yesterday"
+                            isLess -> "↓ ${formatQuietDuration(-diffMs)} vs yesterday"
+                            else -> "↑ ${formatQuietDuration(diffMs)} vs yesterday"
                         }
-                        Text(
-                            text = diffText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = diffLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isLess) MaterialTheme.colorScheme.primary else ElectricLocked
+                            )
+                        }
                     }
                 }
             }
 
             if (activeRules.isNotEmpty()) {
                 item {
-                    Text(text = "Limited apps", style = MaterialTheme.typography.titleLarge)
+                    SectionLabel("LIMITED APPS")
                 }
                 items(activeRules, key = { "limit_${it.packageName}" }) { rule ->
                     val baseUsedMs = usageByPkg[rule.packageName]?.foregroundMillis ?: 0L
@@ -311,7 +326,7 @@ fun TodayScreen(
                     val unlockInMs = if (leftMs <= 0L) {
                         LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault())
                     } else 0L
-                    ElectricLimitedAppCard(
+                    V2LimitedAppCard(
                         packageName = rule.packageName,
                         appLabel = rule.appLabel,
                         usedMillis = usedMs,
@@ -322,34 +337,29 @@ fun TodayScreen(
                         onClick = { onInspectApp(rule.packageName, rule.appLabel) }
                     )
                 }
-            }
-
-            if (activeRules.isEmpty()) {
+            } else {
                 item {
-                    Text(
-                        text = "Tap + New limit to start protecting your focus.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            item {
-                Button(
-                    onClick = onOpenLimitsTab,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                ) {
-                    Text("+ New limit", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(2.dp))
+                    Button(
+                        onClick = onOpenLimitsTab,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text("+ New limit", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
 
             val top5 = apps.take(5)
             if (top5.isNotEmpty()) {
                 item {
-                    Text(text = "Most used", style = MaterialTheme.typography.titleLarge)
+                    SectionLabel("MOST USED")
                 }
                 items(top5, key = { "top_${it.packageName}" }) { app ->
                     val isNeverLock = remember(app.packageName) {
@@ -367,37 +377,19 @@ fun TodayScreen(
 }
 
 @Composable
-private fun LegendRow(label: String, duration: String, dotColor: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = duration,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.1.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+    )
 }
 
 @Composable
-private fun ElectricLimitedAppCard(
+private fun V2LimitedAppCard(
     packageName: String,
     appLabel: String,
     usedMillis: Long,
@@ -416,10 +408,10 @@ private fun ElectricLimitedAppCard(
     val barColor = when {
         leftMillis <= 0L -> ElectricLocked
         leftMillis < 5 * 60_000L -> ElectricAmber
-        else -> ElectricLime
+        else -> MaterialTheme.colorScheme.primary
     }
     val statusText = when {
-        leftMillis <= 0L -> "Unlocks in ${LiveTimerMath.formatHms(unlockInMillis)}"
+        leftMillis <= 0L -> "Unlocks ${LiveTimerMath.formatHms(unlockInMillis)}"
         isActiveNow -> "${LiveTimerMath.formatHms(leftMillis)} left · live"
         else -> "${LiveTimerMath.formatHms(leftMillis)} left"
     }
@@ -427,8 +419,7 @@ private fun ElectricLimitedAppCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .v2Card(20.dp)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -437,7 +428,7 @@ private fun ElectricLimitedAppCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIconImage(packageName = packageName, contentDescription = appLabel, size = 34.dp)
+            AppIconImage(packageName = packageName, contentDescription = appLabel, size = 36.dp, cornerRadius = 10.dp)
             Spacer(Modifier.width(12.dp))
             Text(
                 text = appLabel,
@@ -450,19 +441,26 @@ private fun ElectricLimitedAppCard(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (leftMillis <= 0L) ElectricLocked else MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (leftMillis <= 0L) ElectricLocked else MaterialTheme.colorScheme.onSurface
             )
         }
-        LinearProgressIndicator(
-            progress = { progress },
+        // Slim glowing rounded bar
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp)),
-            color = barColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction = progress.coerceAtLeast(0.02f))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(barColor)
+            )
+        }
     }
 }
 
@@ -475,18 +473,18 @@ private fun MostUsedAppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .v2Card(20.dp)
             .then(if (isNeverLock) Modifier else Modifier.clickable(onClick = onInspect))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIconImage(packageName = app.packageName, contentDescription = app.appLabel, size = 34.dp)
+        AppIconImage(packageName = app.packageName, contentDescription = app.appLabel, size = 36.dp, cornerRadius = 10.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.appLabel,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

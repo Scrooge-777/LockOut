@@ -8,9 +8,26 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.lockout.app.ui.components.LockOutIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -341,32 +358,58 @@ class MainActivity : ComponentActivity() {
                         containerColor = MaterialTheme.colorScheme.background,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
-                            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                                NavigationBarItem(
-                                    selected = selectedTab == 0,
-                                    onClick = { selectedTab = 0 },
-                                    icon = { Icon(Icons.Default.Home, contentDescription = "Today") },
-                                    label = { Text("Today") },
-                                    alwaysShowLabel = true
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 1,
-                                    onClick = { selectedTab = 1 },
-                                    icon = { Icon(LockOutIcons.LockClock, contentDescription = "Limits") },
-                                    label = { Text("Limits") },
-                                    alwaysShowLabel = true
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 2,
-                                    onClick = { selectedTab = 2 },
-                                    icon = { Icon(LockOutIcons.BarChart, contentDescription = "Stats") },
-                                    label = { Text("Stats") },
-                                    alwaysShowLabel = true
-                                )
+                            // Floating rounded-pill navigation bar matching v2.0 design sheet
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 44.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(62.dp)
+                                        .clip(RoundedCornerShape(32.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(32.dp))
+                                        .padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val navItems = listOf(
+                                        Triple(0, Icons.Default.Home, "Today"),
+                                        Triple(1, LockOutIcons.LockClock, "Limits"),
+                                        Triple(2, LockOutIcons.BarChart, "Stats")
+                                    )
+                                    navItems.forEach { (index, icon, label) ->
+                                        val selected = selectedTab == index
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(46.dp)
+                                                .clip(RoundedCornerShape(24.dp))
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                    else Color.Transparent
+                                                )
+                                                .clickable { selectedTab = index },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = label,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     ) { innerPadding ->
-                        val bottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                        val bottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 8.dp)
                         Crossfade(
                             targetState = selectedTab,
                             animationSpec = tween(180),

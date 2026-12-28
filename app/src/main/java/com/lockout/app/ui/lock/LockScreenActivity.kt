@@ -8,7 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -32,31 +34,39 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockout.app.LockOutApp
 import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.service.LockOutAccessibilityService
 import com.lockout.app.ui.components.AppIconImage
-import com.lockout.app.ui.components.ClosingLockAnimation
-import com.lockout.app.ui.components.DrainingTimerRing
 import com.lockout.app.ui.components.RollingTimeText
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.theme.ElectricBg
 import com.lockout.app.ui.theme.ElectricLime
+import com.lockout.app.ui.theme.ElectricLockMid
+import com.lockout.app.ui.theme.ElectricLockTop
 import com.lockout.app.ui.theme.ElectricLockViolet
 import com.lockout.app.ui.theme.ElectricText
 import com.lockout.app.ui.theme.LockOutTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 class LockScreenActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,73 +116,166 @@ class LockScreenActivity : ComponentActivity() {
                         } else {
                             unlockInfo
                         }
-                        ringProgress = LiveTimerMath.unlockCountdownProgress(unlockInfo, nowMs, zone) ?: 0f
+                        ringProgress = LiveTimerMath.unlockCountdownProgress(unlockInfo, nowMs, zone) ?: 0.72f
                         delay(1000L)
                     }
                 }
 
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = ElectricLockViolet
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(ElectricLockTop, ElectricLockMid, ElectricLockViolet)
+                            )
+                        )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
                             .navigationBarsPadding()
-                            .padding(24.dp),
+                            .padding(horizontal = 28.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AppIconImage(packageName = lockedPkg, contentDescription = appLabel, size = 44.dp)
-                        Spacer(Modifier.height(16.dp))
-                        DrainingTimerRing(
-                            progress = ringProgress,
-                            modifier = Modifier.size(164.dp),
-                            strokeWidth = 10.dp
+                        // White-framed rounded app icon matching v2.0 lock screen
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White)
+                                .padding(10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            ClosingLockAnimation(
-                                modifier = Modifier.size(128.dp),
-                                lockColor = ElectricLime,
-                                cutoutColor = ElectricLockViolet
+                            AppIconImage(
+                                packageName = lockedPkg,
+                                contentDescription = appLabel,
+                                size = 52.dp,
+                                cornerRadius = 12.dp
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = "Locked",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = ElectricLime
-                        )
-                        Spacer(Modifier.height(8.dp))
+
+                        Spacer(Modifier.height(40.dp))
+
+                        // Glowing electric lime ring wrapping clean outlined padlock
+                        Box(
+                            modifier = Modifier.size(196.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val r = size.minDimension * 0.43f
+
+                                // Soft outer radial glow
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            ElectricLime.copy(alpha = 0.24f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(cx, cy),
+                                        radius = size.minDimension * 0.54f
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = size.minDimension * 0.54f
+                                )
+
+                                // Dim track
+                                drawCircle(
+                                    color = ElectricLime.copy(alpha = 0.16f),
+                                    radius = r,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = 12.dp.toPx())
+                                )
+
+                                // Active lime ring
+                                drawArc(
+                                    color = ElectricLime,
+                                    startAngle = -90f,
+                                    sweepAngle = (360f * ringProgress.coerceIn(0.08f, 1f)),
+                                    useCenter = false,
+                                    topLeft = Offset(cx - r, cy - r),
+                                    size = Size(r * 2f, r * 2f),
+                                    style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
+                                )
+
+                                // Outlined padlock shackle
+                                val shW = size.width * 0.15f
+                                drawArc(
+                                    color = ElectricLime,
+                                    startAngle = 180f,
+                                    sweepAngle = 180f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - shW / 2f, cy - size.height * 0.17f),
+                                    size = Size(shW, shW * 1.15f),
+                                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                                )
+
+                                // Outlined padlock body
+                                val bw = size.width * 0.25f
+                                val bh = size.height * 0.19f
+                                val top = cy - bh * 0.22f
+                                drawRoundRect(
+                                    color = ElectricLime,
+                                    topLeft = Offset(cx - bw / 2f, top),
+                                    size = Size(bw, bh),
+                                    cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                                    style = Stroke(width = 3.5.dp.toPx())
+                                )
+
+                                // Keyhole dot
+                                drawCircle(
+                                    color = ElectricLime,
+                                    radius = 4.5.dp.toPx(),
+                                    center = Offset(cx, top + bh * 0.48f)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(34.dp))
+
                         RollingTimeText(
                             text = liveCountdownText,
                             style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 46.sp,
+                                letterSpacing = 2.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
                             ),
                             color = ElectricText
                         )
-                        Spacer(Modifier.height(8.dp))
+
+                        Spacer(Modifier.height(10.dp))
+
                         Text(
-                            text = "$appLabel · Today: ${formatQuietDuration(todayUsageMs)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.8f),
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = ElectricLime, fontWeight = FontWeight.Bold)) {
+                                    append(appLabel)
+                                }
+                                withStyle(SpanStyle(color = Color.White.copy(alpha = 0.72f))) {
+                                    append(" · ${formatQuietDuration(todayUsageMs)} today")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(36.dp))
+
+                        Spacer(Modifier.height(48.dp))
 
                         Button(
                             onClick = { goHome() },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ElectricLime,
                                 contentColor = ElectricBg
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp)
+                                .height(56.dp)
                         ) {
-                            Text("Close app", style = MaterialTheme.typography.labelLarge)
+                            Text("Close app", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         }
 
                         if (canUsePass && !passUsed) {
@@ -190,7 +293,7 @@ class LockScreenActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = "Use 15-min pass",
-                                    color = Color.White.copy(alpha = 0.9f),
+                                    color = Color.White.copy(alpha = 0.85f),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }

@@ -19,25 +19,29 @@ import androidx.compose.ui.unit.sp
 import com.lockout.app.R
 import com.lockout.app.data.prefs.ThemeMode
 
-// Electric Palette
-val ElectricBg = Color(0xFF0A0B14)
-val ElectricCard = Color(0xFF15172A)
-val ElectricTrack = Color(0xFF2A2D47)
-val ElectricText = Color(0xFFF4F5FF)
-val ElectricMuted = Color(0xFFA6A9C8)
+// LockOut v2.0 Palette (exact match to approved design sheet)
+val ElectricBg = Color(0xFF07080F)
+val ElectricCard = Color(0xFF121423)
+val ElectricBorder = Color(0xFF23263E)
+val ElectricTrack = Color(0xFF1C1F33)
+val ElectricText = Color(0xFFF4F6FF)
+val ElectricMuted = Color(0xFF9499BA)
 
-val ElectricLime = Color(0xFFC8FF4D)
-val ElectricViolet = Color(0xFF8B7CFF)
-val ElectricLockViolet = Color(0xFF4B3BD1)
+val ElectricLime = Color(0xFFC6FF3D)
+val ElectricViolet = Color(0xFF7A6BFF)
+val ElectricLockTop = Color(0xFF0A0B18)
+val ElectricLockMid = Color(0xFF181448)
+val ElectricLockViolet = Color(0xFF2C2178)
 val ElectricCoral = Color(0xFFFF8A65)
-val ElectricCyan = Color(0xFF4DD8FF)
-val ElectricAmber = Color(0xFFFFC65C)
-val ElectricLocked = Color(0xFFFF6B7A)
+val ElectricCyan = Color(0xFF3DD6F5)
+val ElectricAmber = Color(0xFFFFB84D)
+val ElectricLocked = Color(0xFFFF5C72)
 
 // Matching Light Palette
 val ElectricLightBg = Color(0xFFF4F5FF)
 val ElectricLightCard = Color(0xFFFFFFFF)
-val ElectricLightTrack = Color(0xFFE1E3F5)
+val ElectricLightBorder = Color(0xFFDCDFF2)
+val ElectricLightTrack = Color(0xFFE6E8F7)
 val ElectricLightText = Color(0xFF101223)
 val ElectricLightMuted = Color(0xFF5D6182)
 val ElectricLightAccent = Color(0xFF4B3BD1)
@@ -49,10 +53,10 @@ val QuietLocked = ElectricLocked
 
 val QuietRingPalette = listOf(
     ElectricLime,
-    ElectricViolet,
-    ElectricCoral,
     ElectricCyan,
     ElectricAmber,
+    ElectricViolet,
+    ElectricLocked,
     ElectricTrack
 )
 
@@ -65,20 +69,20 @@ val SpaceGrotesk = FontFamily(
 private val ElectricTypography = Typography(
     displayLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 52.sp, lineHeight = 58.sp, fontWeight = FontWeight.Bold),
     headlineMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 16.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontFamily = SpaceGrotesk, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
-    labelMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    titleLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 16.sp, lineHeight = 23.sp),
+    bodyMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 15.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = SpaceGrotesk, fontSize = 13.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontFamily = SpaceGrotesk, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold),
+    labelMedium = TextStyle(fontFamily = SpaceGrotesk, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
 )
 
 @Composable
 fun LockOutTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
-    accentColorArgb: Long = 0xFFC8FF4DL,
+    accentColorArgb: Long = 0xFFC6FF3DL,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -88,8 +92,9 @@ fun LockOutTheme(
         ThemeMode.DARK -> true
     }
 
-    val isDefaultAccent = accentColorArgb == 0xFFC8FF4DL || accentColorArgb == 0xFF7CE7B2L ||
-        accentColorArgb == 0xFF7C9CFFL || accentColorArgb == 0xFF3E8BFFL || accentColorArgb == 0xFF6750A4L
+    val isDefaultAccent = accentColorArgb == 0xFFC6FF3DL || accentColorArgb == 0xFFC8FF4DL ||
+        accentColorArgb == 0xFF7CE7B2L || accentColorArgb == 0xFF7C9CFFL ||
+        accentColorArgb == 0xFF3E8BFFL || accentColorArgb == 0xFF6750A4L
 
     val darkAccent = if (isDefaultAccent) ElectricLime else Color(accentColorArgb)
     val lightAccent = if (isDefaultAccent) ElectricLightAccent else Color(accentColorArgb)
@@ -101,11 +106,11 @@ fun LockOutTheme(
         darkTheme -> darkColorScheme(
             primary = darkAccent,
             onPrimary = ElectricBg,
-            primaryContainer = darkAccent.copy(alpha = 0.18f),
+            primaryContainer = darkAccent.copy(alpha = 0.16f),
             onPrimaryContainer = darkAccent,
-            secondary = darkAccent,
-            onSecondary = ElectricBg,
-            secondaryContainer = darkAccent.copy(alpha = 0.22f),
+            secondary = ElectricViolet,
+            onSecondary = ElectricText,
+            secondaryContainer = darkAccent.copy(alpha = 0.18f),
             onSecondaryContainer = darkAccent,
             tertiary = ElectricCyan,
             onTertiary = ElectricBg,
@@ -122,7 +127,8 @@ fun LockOutTheme(
             surfaceContainer = ElectricCard,
             surfaceContainerHigh = ElectricTrack,
             surfaceContainerHighest = ElectricTrack,
-            outline = ElectricMuted,
+            outline = ElectricBorder,
+            outlineVariant = ElectricBorder,
             error = ElectricLocked,
             onError = ElectricBg
         )
@@ -148,7 +154,8 @@ fun LockOutTheme(
             surfaceContainer = ElectricLightCard,
             surfaceContainerHigh = ElectricLightTrack,
             surfaceContainerHighest = ElectricLightTrack,
-            outline = ElectricLightMuted,
+            outline = ElectricLightBorder,
+            outlineVariant = ElectricLightBorder,
             error = Color(0xFFD93848),
             onError = Color.White
         )

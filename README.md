@@ -11,8 +11,8 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v1.0.1-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-3.0%20MB-7CE7B2?style=for-the-badge&labelColor=15172A)](../../releases/tag/v1.0.1)
+[![Version](https://img.shields.io/badge/version-v2.0.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-2.9%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v2.0.0)
 [![Tests](https://img.shields.io/badge/unit%20tests-20%2F20%20passing-7CE7B2?style=for-the-badge&labelColor=15172A)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
@@ -26,9 +26,9 @@ Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on S
 ## Design Preview
 
 <p align="center">
-  <img src="docs/assets/ui-preview.svg" alt="LockOut Electric Theme Design Preview" width="100%" />
+  <img src="docs/assets/v2-design.jpg" alt="LockOut v2.0 Design Sheet" width="100%" />
   <br />
-  <sub><em>Vector Design Preview (Electric Theme). Real Samsung phone screenshots can be dropped into <code>docs/screenshots/</code> after on-device testing.</em></sub>
+  <sub><em>Approved LockOut v2.0 Design Sheet implemented across Today, Limits, Stats, Locked, Settings, Help, Pause, and Onboarding.</em></sub>
 </p>
 
 ---
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v2.0.0`](../../releases/tag/v2.0.0) | **v2.0 Design Overhaul (2.9 MB)** | Exact v2.0 AMOLED obsidian/hairline UI across all screens, floating pill nav, gradient Stats bars, obsidian-to-indigo Lock/Pause screens, **20/20** tests |
 | [`v1.0.1`](../../releases/tag/v1.0.1) | **Live-Test Bug Fixes** | Always-allowed Phone row on Today, ring breathing room, consistent accent roles, cached Limits list + spinner, compact top bars, **20/20** tests |
 | [`v1.0.0`](../../releases/tag/v1.0.0) | **Clean R8 Release (2.9 MB!)** | Removed dead code & TEMP button, replaced `material-icons-extended` with 11 inline vectors, R8 + `isShrinkResources`, **95% smaller APK**, **20/20** tests |
 | [`v0.5.0`](../../releases/tag/v0.5.0) | **Phase 3: Settings & Help Manual** | Categorized Settings cards (7 sections), one-line descriptions, searchable offline Help manual, **21/21** tests |

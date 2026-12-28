@@ -7,7 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,6 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockout.app.LockOutApp
@@ -44,6 +50,9 @@ import com.lockout.app.domain.StatsCalculator
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.DrainingTimerRing
 import com.lockout.app.ui.components.RollingTimeText
+import com.lockout.app.ui.theme.ElectricLockMid
+import com.lockout.app.ui.theme.ElectricLockTop
+import com.lockout.app.ui.theme.ElectricLockViolet
 import com.lockout.app.ui.theme.LockOutTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,9 +94,14 @@ class PauseOpenActivity : ComponentActivity() {
 
                 val canOpen = secondsLeft == 0 && (!askWhy || selectedReason != null)
 
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(ElectricLockTop, ElectricLockMid, ElectricLockViolet)
+                            )
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -98,11 +112,21 @@ class PauseOpenActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AppIconImage(packageName = targetPkg, contentDescription = appLabel, size = 48.dp)
-                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White)
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIconImage(packageName = targetPkg, contentDescription = appLabel, size = 50.dp, cornerRadius = 12.dp)
+                        }
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             text = "Take a breath",
-                            style = MaterialTheme.typography.headlineMedium
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Opening $appLabel",
