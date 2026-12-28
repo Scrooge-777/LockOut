@@ -51,10 +51,10 @@
     <!-- Feature pills -->
     <g transform="translate(0,118)">
       <rect x="0" y="0" width="146" height="40" rx="20" fill="#C8FF4D"/>
-      <text x="73" y="26" text-anchor="middle" font-size="16" font-weight="700" fill="#0A0B14">v0.5.0 Phase 3</text>
+      <text x="73" y="26" text-anchor="middle" font-size="16" font-weight="700" fill="#0A0B14">v1.0.0 Release</text>
 
       <rect x="160" y="0" width="150" height="40" rx="20" fill="#15172A" stroke="#2A2D47" stroke-width="1.5"/>
-      <text x="235" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#7CE7B2">21/21 Tests</text>
+      <text x="235" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#7CE7B2">2.9 MB · 20/20</text>
 
       <rect x="324" y="0" width="148" height="40" rx="20" fill="#15172A" stroke="#2A2D47" stroke-width="1.5"/>
       <text x="398" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#4DD8FF">100% Offline</text>

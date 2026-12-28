@@ -2,6 +2,19 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v1.0.0] — 2026-12-28 (Clean Release · 2.9 MB!)
+### Changed / Removed
+- **Replaced `material-icons-extended`** with `material-icons-core` + 11 tiny inline vectors (`LockOutIcons.kt`).
+- **Enabled R8 + resource shrinking (`isShrinkResources = true`)** and baseline profile compilation:
+  - Debug APK: `56 MB` → **`24 MB`** (-57%)
+  - Release APK: **`2.9 MB`** (**-95%**)
+- **Removed dead code:** deleted `AutoLimitCalculator.kt`, unused `runAutoLimits()`, and its obsolete test.
+- **Removed temporary helper:** deleted `Remove app now (TEMP)` button and `tempForceRemoveApp()` / `removePackageFromAllGroups()`.
+- **Unit tests:** **20/20** passing (`0` failed); `lintVitalRelease` passed.
+- **Kept debug-only:** `Unlock Everything (30m)` remains gated behind `BuildConfig.DEBUG` (compiled out of release).
+
+---
+
 ## [v0.5.0] — 2026-12-28 (Phase 3: Settings Redesign & Offline Help Manual)
 ### Added / Changed
 - **Categorized Settings redesign (`SettingsScreen.kt`):** grouped into clean Electric rounded cards (**Look**, **Limits**, **Focus**, **Bedtime**, **Backup**, **Permissions**, **Help**, plus debug-only **Developer**), tighter spacing, `≥48dp` touch targets, and one short line explaining every option.
@@ -58,5 +71,5 @@ All notable versions of **LockOut** are tracked with Git tags on `main`.
 
 ---
 
-## Planned
-- **v1.0.0 (Final Release):** Remove temporary debug helpers from `CLEANUP_LIST.md`, replace `material-icons-extended` (only 17 icons used) to shrink APK drastically, enable R8 release build + resource shrinking, attach real on-phone screenshots.
+## Notes
+- `autoLimitCutPercent` remains in `AppPrefs.kt` / `BackupManager.kt` solely for backward compatibility with older JSON backups.

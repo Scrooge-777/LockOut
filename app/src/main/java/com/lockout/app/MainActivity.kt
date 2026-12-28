@@ -10,9 +10,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LockClock
+import com.lockout.app.ui.components.LockOutIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -353,14 +352,14 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = selectedTab == 1,
                                     onClick = { selectedTab = 1 },
-                                    icon = { Icon(Icons.Default.LockClock, contentDescription = "Limits") },
+                                    icon = { Icon(LockOutIcons.LockClock, contentDescription = "Limits") },
                                     label = { Text("Limits") },
                                     alwaysShowLabel = true
                                 )
                                 NavigationBarItem(
                                     selected = selectedTab == 2,
                                     onClick = { selectedTab = 2 },
-                                    icon = { Icon(Icons.Default.BarChart, contentDescription = "Stats") },
+                                    icon = { Icon(LockOutIcons.BarChart, contentDescription = "Stats") },
                                     label = { Text("Stats") },
                                     alwaysShowLabel = true
                                 )
@@ -469,7 +468,6 @@ class MainActivity : ComponentActivity() {
 
                 inspectedApp?.let { target ->
                     val existing = rules.firstOrNull { it.packageName == target.packageName }
-                    val isInGroup = groupMembers.any { it.packageName == target.packageName }
                     val baseUsed = usageSummary?.apps?.firstOrNull { it.packageName == target.packageName }?.foregroundMillis ?: 0L
                     val isAppActive = activeForegroundPkg == target.packageName
                     val todayUsed = LiveTimerMath.computeLiveUsedMillis(
@@ -490,21 +488,11 @@ class MainActivity : ComponentActivity() {
                         limitHistory = inspectedHistory,
                         isSettingsDay = isSettingsDay,
                         settingsDayName = settingsDayName,
-                        isInGroup = isInGroup,
                         onDismiss = { inspectedApp = null },
                         onSave = { proposed ->
                             inspectedApp = null
                             scope.launch { saveRuleWithUndo(proposed) }
-                        },
-                        onTempRemove = if (BuildConfig.DEBUG) {
-                            {
-                                inspectedApp = null
-                                scope.launch {
-                                    app.engine.tempForceRemoveApp(target.packageName)
-                                    snackbarHostState.showSnackbar("Removed ${target.label} (TEMP)")
-                                }
-                            }
-                        } else null
+                        }
                     )
                 }
             }

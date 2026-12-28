@@ -1,31 +1,14 @@
-# LockOut Temporary Remove List (do after all work is done)
+# LockOut Cleanup Status (completed for v1.0.0)
 
-Nothing here has been deleted yet. Review before removing.
+## Done in v1.0.0
+- [x] Deleted `app/src/main/java/com/lockout/app/domain/AutoLimitCalculator.kt`
+- [x] Removed unused `runAutoLimits(...)` in `LockOutEngine.kt`
+- [x] Removed obsolete `autoLimitCalculatorComputesCutAndDetectsIncrease` test
+- [x] Removed temporary `Remove app now (TEMP)` button & helpers (`tempForceRemoveApp`, `removePackageFromAllGroups`, `onTempRemove`)
+- [x] Replaced `material-icons-extended` with `material-icons-core` + 11 inline vectors (`LockOutIcons.kt`) — debug APK dropped from **56 MB → 24 MB**, release APK is **2.9 MB**
+- [x] Enabled R8 + `isShrinkResources = true` in release build
 
-## 1. Dead code (old global 20% Auto limits)
-- `app/src/main/java/com/lockout/app/domain/AutoLimitCalculator.kt`
-- Unused `runAutoLimits(...)` method in `app/src/main/java/com/lockout/app/domain/LockOutEngine.kt` (around line 262)
-- `autoLimitCutPercent` in `app/src/main/java/com/lockout/app/data/prefs/AppPrefs.kt` (line 63) and its export/import lines in `app/src/main/java/com/lockout/app/domain/BackupManager.kt` (lines 29, 141) *(keep if old backup compatibility matters)*
-- `autoLimitCalculatorComputesCutAndDetectsIncrease` test in `app/src/test/java/com/lockout/app/LockOutUnitTests.kt`
-
-## 2. Debug / test-only leftovers (optional for final release)
-- **TEMP `"Remove app now (TEMP)"` button** (already gated behind `BuildConfig.DEBUG`):
-  - `removePackageFromAllGroups(pkg)` in `app/src/main/java/com/lockout/app/data/db/Daos.kt` *(check if anything else uses it first)*
-  - `tempForceRemoveApp(packageName)` in `app/src/main/java/com/lockout/app/domain/LockOutEngine.kt`
-  - `isInGroup` / `onTempRemove` button in `app/src/main/java/com/lockout/app/ui/components/AppDetailAndLimitSheet.kt`
-  - `onTempRemove` wiring in `app/src/main/java/com/lockout/app/MainActivity.kt`
-- `Unlock Everything (30m)` flow (already gated behind `BuildConfig.DEBUG`):
-  - `debugUnlockAllUntilElapsedMs` in `AppPrefs.kt` & `BootAndPackageReceiver.kt`
-  - `isDebugUnlockedNow()` / `enableDebugUnlock()` / `disableDebugUnlock()` in `LockOutEngine.kt`
-  - `debugUnlocked` flags/UI in `LimitEvaluator.kt`, `MainActivity.kt`, `TodayScreen.kt`, `SettingsScreen.kt`
-- Debug APKs after final release APK is installed:
-  - `/sdcard/Download/LockOut-debug.apk` (56 MB)
-  - `/workspace/LockOut/app/build/outputs/apk/debug/app-debug.apk` (56 MB)
-
-## 3. Size bloat
-- `androidx.material.icons.extended` in `app/build.gradle.kts` / `gradle/libs.versions.toml` — only **17 icons** are used; replace them with vector drawables or core icons to cut most of the 52 MB debug `classes.dex`
-
-## 4. Repo & workspace clutter
-- **2,124 tracked build/cache files** under `.gradle/` and `app/build/` in git (from early commit `57aaaf8`) — untrack with `git rm -r --cached .gradle app/build`
-- `/workspace/project-android/LockOut` (check contents first; looks like a stray partial folder)
-- `/workspace/.andcode-attachments/` (~947 KB of old screenshots/images)
+## Intentionally Kept
+- `autoLimitCutPercent` in `AppPrefs.kt` / `BackupManager.kt` (backward compatibility for old JSON backups)
+- `Unlock Everything (30m)` flow (strictly gated behind `BuildConfig.DEBUG`, compiled out of release builds)
+- `/workspace/project-android/` and `/workspace/.andcode-attachments/` (outside this repo, untouched)

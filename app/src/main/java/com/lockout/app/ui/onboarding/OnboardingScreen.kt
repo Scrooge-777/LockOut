@@ -39,14 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.QueryStats
+import com.lockout.app.ui.components.LockOutIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -313,7 +307,7 @@ private fun SettingsDayPage(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Icon(
-            imageVector = Icons.Default.CalendarMonth,
+            imageVector = LockOutIcons.CalendarMonth,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(48.dp)
@@ -368,12 +362,12 @@ private fun SettingsDayPage(
 }
 
 private fun specFor(step: Int): StepSpec = when (step) {
-    0 -> StepSpec(Icons.Default.QueryStats, "Usage Access", "Counts on-screen time without background audio.", true, null, false)
-    1 -> StepSpec(Icons.Default.Layers, "Display Over Apps", "Shows the 30-second countdown and lock screen.", false, "No countdown banner over apps.", false)
-    2 -> StepSpec(Icons.Default.BatteryChargingFull, "Unrestricted Battery", "Keeps LockOut running on Samsung One UI.", false, "Samsung may pause limit checks.", false)
-    3 -> StepSpec(Icons.Default.AccessibilityNew, "Accessibility Guard", "Detects apps instantly, blocks sites and split-screen.", false, "Website and split-screen blocking won't work.", true)
-    4 -> StepSpec(Icons.Default.NotificationsOff, "Notification Access", "Hides notifications from locked apps.", false, "Locked apps can still show notifications.", true)
-    else -> StepSpec(Icons.Default.AdminPanelSettings, "Uninstall Protection", "Makes uninstalling harder while limits are active.", false, "LockOut can be uninstalled anytime.", false)
+    0 -> StepSpec(LockOutIcons.QueryStats, "Usage Access", "Counts on-screen time without background audio.", true, null, false)
+    1 -> StepSpec(LockOutIcons.Layers, "Display Over Apps", "Shows the 30-second countdown and lock screen.", false, "No countdown banner over apps.", false)
+    2 -> StepSpec(LockOutIcons.BatteryChargingFull, "Unrestricted Battery", "Keeps LockOut running on Samsung One UI.", false, "Samsung may pause limit checks.", false)
+    3 -> StepSpec(LockOutIcons.AccessibilityNew, "Accessibility Guard", "Detects apps instantly, blocks sites and split-screen.", false, "Website and split-screen blocking won't work.", true)
+    4 -> StepSpec(LockOutIcons.NotificationsOff, "Notification Access", "Hides notifications from locked apps.", false, "Locked apps can still show notifications.", true)
+    else -> StepSpec(LockOutIcons.AdminPanelSettings, "Uninstall Protection", "Makes uninstalling harder while limits are active.", false, "LockOut can be uninstalled anytime.", false)
 }
 
 private fun isGranted(step: Int, p: PermissionChecklistState): Boolean = when (step) {

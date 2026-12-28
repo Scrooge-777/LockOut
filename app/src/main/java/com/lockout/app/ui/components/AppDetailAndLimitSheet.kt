@@ -22,9 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -49,7 +46,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.lockout.app.BuildConfig
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.LimitHistoryEntity
 import com.lockout.app.domain.AutoReduceConfig
@@ -75,10 +71,8 @@ fun AppDetailAndLimitSheet(
     limitHistory: List<LimitHistoryEntity> = emptyList(),
     isSettingsDay: Boolean = true,
     settingsDayName: String = "Sunday",
-    isInGroup: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (AppRuleEntity) -> Unit,
-    onTempRemove: (() -> Unit)? = null
+    onSave: (AppRuleEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
@@ -300,7 +294,7 @@ fun AppDetailAndLimitSheet(
                 ) {
                     Text("More options", style = MaterialTheme.typography.titleMedium)
                     Icon(
-                        imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (showMoreOptions) LockOutIcons.ExpandLess else LockOutIcons.ExpandMore,
                         contentDescription = if (showMoreOptions) "Collapse" else "Expand"
                     )
                 }
@@ -428,20 +422,6 @@ fun AppDetailAndLimitSheet(
                         Text(
                             if (isSettingsDay) "Remove limit (applies tomorrow)"
                             else "Remove limit (opens $settingsDayName)"
-                        )
-                    }
-                }
-
-                // TEMPORARY (debug builds only): remove app immediately during testing.
-                // Tracked in CLEANUP_LIST.md to remove after final build.
-                if (BuildConfig.DEBUG && onTempRemove != null && (existing?.isEnabled == true || isInGroup)) {
-                    androidx.compose.material3.TextButton(
-                        onClick = onTempRemove,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Remove app now (TEMP)",
-                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }

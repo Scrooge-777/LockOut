@@ -4,7 +4,6 @@ import com.lockout.app.data.db.AppGroupEntity
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.DailyPassEntity
 import com.lockout.app.data.db.SessionStateEntity
-import com.lockout.app.domain.AutoLimitCalculator
 import com.lockout.app.domain.AutoReduceAction
 import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceEngine
@@ -174,15 +173,6 @@ class LockOutUnitTests {
         // Reboot with clock set backward -> never goes below anchor.effectiveEpochDay
         val rebooted = ClockMath.evaluate(anchor, day0Ms - 86_400_000L, 5_000L, ZoneOffset.UTC)
         assertEquals(anchor.effectiveEpochDay, rebooted.effectiveEpochDay)
-    }
-
-    @Test
-    fun autoLimitCalculatorComputesCutAndDetectsIncrease() {
-        val suggestion = AutoLimitCalculator.compute(60 * 60_000L, 25)
-        assertNotNull(suggestion)
-        assertEquals(45, suggestion!!.dailyLimitMinutes)
-        assertTrue(AutoLimitCalculator.isIncrease(30, 45))
-        assertFalse(AutoLimitCalculator.isIncrease(60, 45))
     }
 
     @Test

@@ -70,18 +70,6 @@ class LockOutEngine(
         prefs.debugUnlockAllUntilElapsedMs = 0L
     }
 
-    /**
-     * TEMPORARY (debug builds only): immediately removes an app's rule, pending change,
-     * and group memberships while keeping usage history intact. Listed in CLEANUP_LIST.md.
-     */
-    suspend fun tempForceRemoveApp(packageName: String) = withContext(Dispatchers.IO) {
-        if (!BuildConfig.DEBUG) return@withContext
-        db.appRuleDao().deleteByPackage(packageName)
-        db.pendingChangeDao().deleteRuleChange(packageName)
-        db.appGroupDao().removePackageFromAllGroups(packageName)
-        invalidateRuleCaches()
-    }
-
     suspend fun onTickRolloverAndAutoLimits() = withContext(Dispatchers.IO) {
         val epochDay = clockGuard.currentEpochDay()
         val isNewDayRollover = prefs.lastAutoReduceRolloverEpochDay != epochDay
@@ -275,50 +263,6 @@ class LockOutEngine(
                     db.appGroupDao().upsertGroup(grp.copy(autoReduceNotifiedEpochDay = action.dueEpochDay))
                 }
                 AutoReduceAction.None -> Unit
-            }
-        }
-    }
-
-    private suspend fun runAutoLimits(todayEpochDay: Long) {
-        val history = db.dailyUsageDao().getSince(todayEpochDay - 7L)
-            .filter { it.epochDay < todayEpochDay }
-            .groupBy { it.packageName }
-
-        val cutPct = prefs.autoLimitCutPercent
-        val rules = db.appRuleDao().getAll()
-
-        for (rule in rules) {
-            if (!rule.isEnabled || rule.autoReduceEnabled) continue
-            if (NeverLockAllowlist.isNeverLock(context, rule.packageName)) continue
-            val pkgHistory = history[rule.packageName].orEmpty()
-            if (pkgHistory.isEmpty()) continue
-            val avgMs = pkgHistory.sumOf { it.foregroundMillis } / pkgHistory.size
-            val suggestion = AutoLimitCalculator.compute(avgMs, cutPct) ?: continue
-
-            if (AutoLimitCalculator.isIncrease(rule.dailyLimitMinutes, suggestion.dailyLimitMinutes)) {
-                // Automatic increases wait until the next day
-                db.pendingChangeDao().upsertRuleChange(
-                    PendingRuleChangeEntity(
-                        packageName = rule.packageName,
-                        newDailyLimitMinutes = suggestion.dailyLimitMinutes,
-                        newDailyOpenLimit = rule.dailyOpenLimit,
-                        newSessionLimitMinutes = suggestion.sessionLimitMinutes,
-                        newSessionCooldownMinutes = suggestion.sessionCooldownMinutes,
-                        newBedtimeEnabled = rule.bedtimeEnabled,
-                        newIsEnabled = rule.isEnabled,
-                        effectiveEpochDay = todayEpochDay + 1L
-                    )
-                )
-            } else {
-                // Decreases apply immediately without asking
-                db.appRuleDao().upsert(
-                    rule.copy(
-                        dailyLimitMinutes = suggestion.dailyLimitMinutes,
-                        sessionLimitMinutes = suggestion.sessionLimitMinutes,
-                        sessionCooldownMinutes = suggestion.sessionCooldownMinutes,
-                        updatedAtEpochMs = System.currentTimeMillis()
-                    )
-                )
             }
         }
     }

@@ -104,9 +104,6 @@ interface AppGroupDao {
     @Query("DELETE FROM app_group_members WHERE groupId = :groupId")
     suspend fun clearMembersForGroup(groupId: Long)
 
-    @Query("DELETE FROM app_group_members WHERE packageName = :pkg")
-    suspend fun removePackageFromAllGroups(pkg: String)
-
     @Query("DELETE FROM app_groups")
     suspend fun deleteAllGroups()
 
