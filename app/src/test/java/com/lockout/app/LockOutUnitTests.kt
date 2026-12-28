@@ -476,4 +476,26 @@ class LockOutUnitTests {
         assertNotNull(target)
         assertEquals(7 * 3600_000L + 5 * 60_000L, target!! - almostMidnight)
     }
+
+    @Test
+    fun helpManualCoversCategoriesAndSearchFiltersCorrectly() {
+        val manual = com.lockout.app.domain.HelpManual
+        assertEquals(manual.entries.size, manual.filter("").size)
+
+        // Category filter works
+        val securityItems = manual.filter("", "Security")
+        assertTrue(securityItems.isNotEmpty())
+        assertTrue(securityItems.all { it.category == "Security" })
+
+        // Case-insensitive multi-word search
+        val autoReduce = manual.filter("auto midnight")
+        assertTrue(autoReduce.any { it.id == "limit_auto_reduce" })
+
+        // Bedtime + pass search
+        val pass = manual.filter("15-min bedtime")
+        assertTrue(pass.any { it.id == "limit_pass" })
+
+        // No results
+        assertTrue(manual.filter("xyznonexistentterm123").isEmpty())
+    }
 }

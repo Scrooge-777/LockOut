@@ -54,6 +54,7 @@ import com.lockout.app.ui.limits.EditAllLimitsScreen
 import com.lockout.app.ui.limits.InstalledAppItem
 import com.lockout.app.ui.limits.LimitsScreen
 import com.lockout.app.ui.onboarding.OnboardingScreen
+import com.lockout.app.ui.settings.HelpScreen
 import com.lockout.app.ui.settings.SettingsScreen
 import com.lockout.app.ui.stats.StatsScreen
 import com.lockout.app.ui.theme.LockOutTheme
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
                 var showOnboarding by remember { mutableStateOf(!app.prefs.onboardingCompleted) }
                 var showSettings by remember { mutableStateOf(false) }
+                var showHelp by remember { mutableStateOf(false) }
                 var editAllApps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var inspectedApp by remember {
@@ -130,11 +132,12 @@ class MainActivity : ComponentActivity() {
 
                 // Phone Back closes sheet/subscreen, returns to Today from other tabs, exits only from Today
                 BackHandler(
-                    enabled = inspectedApp != null || editAllApps != null || showSettings || (!showOnboarding && selectedTab != 0)
+                    enabled = inspectedApp != null || editAllApps != null || showHelp || showSettings || (!showOnboarding && selectedTab != 0)
                 ) {
                     when {
                         inspectedApp != null -> inspectedApp = null
                         editAllApps != null -> editAllApps = null
+                        showHelp -> showHelp = false
                         showSettings -> showSettings = false
                         selectedTab != 0 -> selectedTab = 0
                     }
@@ -272,6 +275,8 @@ class MainActivity : ComponentActivity() {
                         }
                     )
 
+                    showHelp -> HelpScreen(onBack = { showHelp = false })
+
                     showSettings -> SettingsScreen(
                         themeMode = themeMode,
                         useMaterialYou = useMaterialYou,
@@ -325,6 +330,11 @@ class MainActivity : ComponentActivity() {
                             showSettings = false
                             showOnboarding = true
                         },
+                        onOpenLimits = {
+                            showSettings = false
+                            selectedTab = 1
+                        },
+                        onOpenHelp = { showHelp = true },
                         onBack = { showSettings = false }
                     )
 

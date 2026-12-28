@@ -2,6 +2,15 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v0.5.0] — 2026-12-28 (Phase 3: Settings Redesign & Offline Help Manual)
+### Added / Changed
+- **Categorized Settings redesign (`SettingsScreen.kt`):** grouped into clean Electric rounded cards (**Look**, **Limits**, **Focus**, **Bedtime**, **Backup**, **Permissions**, **Help**, plus debug-only **Developer**), tighter spacing, `≥48dp` touch targets, and one short line explaining every option.
+- **Offline Help Manual (`HelpManual.kt` + `HelpScreen.kt`):** covers every screen, setting, rule, and security limit with category filter chips and multi-word instant search.
+- **Quick jump & Back support:** **Limits** card jumps straight to the Limits tab; phone Back closes Help → Settings → Today → exit.
+- **Unit tests:** **21/21** passing in `LockOutUnitTests` (added `HelpManual` category & search suite).
+
+---
+
 ## [v0.4.0] — 2026-12-28 (Phase 2: Live Timers + Security Hardening)
 ### Added
 - **Live timers** (`LiveTimerMath.kt`): ticking `HH:MM:SS` remaining/unlock countdowns across Today cards, App Sheet, and Lock Screen. Timers advance **only while the target app is active** and pause when not in use.
@@ -50,5 +59,4 @@ All notable versions of **LockOut** are tracked with Git tags on `main`.
 ---
 
 ## Planned
-- **v0.5.0 (Phase 3):** Categorized Settings (Look, Limits, Focus, Bedtime, Backup, Permissions, Help), one-line descriptions, searchable offline Help manual.
 - **v1.0.0 (Final Release):** Remove temporary debug helpers from `CLEANUP_LIST.md`, replace `material-icons-extended` (only 17 icons used) to shrink APK drastically, enable R8 release build + resource shrinking, attach real on-phone screenshots.

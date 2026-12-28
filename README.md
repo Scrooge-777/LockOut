@@ -11,8 +11,8 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v0.4.0-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/unit%20tests-20%2F20%20passing-7CE7B2?style=for-the-badge&labelColor=15172A)](#testing--ci)
+[![Version](https://img.shields.io/badge/version-v0.5.0-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/unit%20tests-21%2F21%20passing-7CE7B2?style=for-the-badge&labelColor=15172A)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
 
@@ -43,6 +43,7 @@ Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on S
 | **Website Blocking** | Reads browser address bars for Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, and DuckDuckGo with editable per-app domain lists |
 | **Anti-Bypass** | Weekly **Settings Day** (looser limits queue for tomorrow), Device Admin uninstall guard, synchronous Accessibility tamper guard, clock & timezone tamper resistance |
 | **Focus & Insights** | Pause before opening (breathing screen), Ask why tracker, 7-day charts, hourly day chart, **Time Saved** vs 7-day baseline, automatic streaks, home widget, JSON backup/restore |
+| **Settings & Help (Phase 3)** | Categorized cards (**Look, Limits, Focus, Bedtime, Backup, Permissions, Help**) with one-line explanations + searchable offline Help manual |
 | **Offline Electric Theme** | Bundled **Space Grotesk** font, `#0A0B14` / `#15172A` / `#C8FF4D` / `#4B3BD1` palette, haptic drag dial, Material You & light/dark/system modes |
 
 > **Never blocked:** Phone, Messages, WhatsApp, payment apps, emergency calls, default launcher, and general Settings screens.
@@ -55,6 +56,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v0.5.0`](../../releases/tag/v0.5.0) | **Phase 3: Settings & Help Manual** | Categorized Settings cards (7 sections), one-line descriptions, searchable offline Help manual, **21/21** tests |
 | [`v0.4.0`](../../releases/tag/v0.4.0) | **Phase 2: Live Timers + Security** | Ticking `HH:MM:SS` timers, draining ring, debug timer + Stop, `FLAG_SECURE` + Back-proof lock screen, hardened `TamperGuardMatcher`, TEMP remove option, CI & docs, **20/20** tests |
 | [`v0.3.0`](../../releases/tag/v0.3.0) | **Phase 1: Fixes & Upgrades** | Back navigation, per-app Auto Reduce, delete group + pending viewer, Time Saved & streaks, Room v4 non-destructive migrations, LRU icon cache |
 | [`v0.2.0`](../../releases/tag/v0.2.0) | **Electric UI & Icon** | Electric theme + bundled Space Grotesk, circular drag dial, padlock snap animation, Pause before opening, Ask why, adaptive/monochrome icon |
@@ -123,7 +125,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk` (also attached on [GitHu
 
 ## Testing & CI
 
-- **Unit tests:** `20/20` passing in [LockOutUnitTests.kt](app/src/test/java/com/lockout/app/LockOutUnitTests.kt) (limits, bedtime, passes, reboot elapsed guard, Settings Day, clock tamper, domains, Auto Reduce, Time Saved/streaks, `TamperGuardMatcher`, `LiveTimerMath`).
+- **Unit tests:** `21/21` passing in [LockOutUnitTests.kt](app/src/test/java/com/lockout/app/LockOutUnitTests.kt) (limits, bedtime, passes, reboot elapsed guard, Settings Day, clock tamper, domains, Auto Reduce, Time Saved/streaks, `TamperGuardMatcher`, `LiveTimerMath`, `HelpManual`).
 - **CI:** [.github/workflows/android-ci.yml](.github/workflows/android-ci.yml) runs tests and builds the debug APK on every push and `v*` tag.
 - **On-device testing:** Sideloaded manually via Samsung My Files (not auto-tested via ADB).
 
@@ -131,5 +133,4 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk` (also attached on [GitHu
 
 ## Roadmap & Cleanup
 
-- **Phase 3 (`v0.5.0`):** Settings categories (Look, Limits, Focus, Bedtime, Backup, Permissions, Help), one-line descriptions, searchable offline Help manual.
 - **Final Release (`v1.0.0`):** Execute [CLEANUP_LIST.md](CLEANUP_LIST.md) (remove dead global Auto limits code, TEMP button, replace `material-icons-extended` where only **17 icons** are used), enable R8 resource shrinking, add real phone screenshots.
