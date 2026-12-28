@@ -44,18 +44,37 @@ class LockOutWidgetProvider : AppWidgetProvider() {
                 val overview = com.lockout.app.domain.StatsCalculator.computeOverview(app.database, epochDay)
                 val streakText = if (overview.currentStreakDays == 1) "1 day streak" else "${overview.currentStreakDays} days streak"
 
-                val rules = app.database.appRuleDao().getAll().filter { it.isEnabled && it.dailyLimitMinutes != null }
+                val rules = app.database.appRuleDao().getAll()
+                val groups = app.database.appGroupDao().getGroups()
+                val members = app.database.appGroupDao().getAllMembers()
+                val usageByPkg = app.database.dailyUsageDao().getForDay(epochDay)
+                    .associate { it.packageName to it.foregroundMillis }
+                val memberPkgs = members.map { it.packageName }.toSet()
+                val allPkgs = (rules.filter { it.isEnabled }.map { it.packageName } + memberPkgs).toSet()
+                val effectiveMap = com.lockout.app.domain.EffectiveLimitResolver.resolveAll(
+                    packageNames = allPkgs,
+                    rules = rules,
+                    groups = groups,
+                    members = members,
+                    usageByPkg = usageByPkg
+                )
+                val labelsByPkg = rules.associate { it.packageName to it.appLabel }
+
                 val lines = mutableListOf<String>()
-                for (rule in rules.take(4)) {
-                    val eval = app.engine.evaluatePackage(rule.packageName)
+                for ((pkg, eff) in effectiveMap.entries.filter { it.value.hasAnyRestriction }.take(4)) {
+                    val eval = app.engine.evaluatePackage(pkg)
                     val status = when (eval) {
                         is LockEvaluation.Locked -> "Locked"
                         is LockEvaluation.Allowed -> {
-                            val remMin = ((eval.minRemainingMillis ?: 0L) / 60_000L).toInt()
-                            "${remMin}m left"
+                            val remMs = eval.minRemainingMillis ?: eff.effectiveRemainingMillis
+                            if (remMs != null) "${(remMs / 60_000L).toInt()}m left" else eff.badgeLabel()
                         }
                     }
-                    lines.add("${rule.appLabel}: $status")
+                    val label = labelsByPkg[pkg] ?: runCatching {
+                        val pm = context.packageManager
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    lines.add("$label: $status")
                 }
                 val body = if (lines.isEmpty()) "No active limits yet" else lines.joinToString("\n")
 

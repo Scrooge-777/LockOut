@@ -90,9 +90,8 @@ class UsageTracker(
 
         val activeStarts = mutableMapOf<String, Long>()
         val totals = mutableMapOf<String, Long>()
-        val opens = mutableMapOf<String, Int>()
+        val openTracker = OpenCountTracker(mergeWindowMs = 3_000L)
         var lastForegroundPkg: String? = null
-        var lastNonTransientPkgForOpens: String? = null
         var screenInteractive = powerManager.isInteractive
         var keyguardUnlocks = 0
 
@@ -100,6 +99,7 @@ class UsageTracker(
             events.getNextEvent(event)
             val pkg = event.packageName ?: continue
             val ts = event.timeStamp
+            val isTransient = isTransientOverlayPackage(pkg)
 
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
@@ -111,20 +111,18 @@ class UsageTracker(
                             if (s != null && ts > s) {
                                 totals[other] = (totals[other] ?: 0L) + (ts - s)
                             }
+                            openTracker.onAppLeft(other, ts)
                         }
                         if (pkg !in activeStarts) {
                             activeStarts[pkg] = ts
                         }
-                        if (pkg != "com.android.systemui" && pkg != lastNonTransientPkgForOpens) {
-                            opens[pkg] = (opens[pkg] ?: 0) + 1
-                            lastNonTransientPkgForOpens = pkg
-                        }
-                    } else if (pkg != "com.android.systemui") {
+                        openTracker.onAppResumed(pkg, ts, isTransient)
+                    } else if (!isTransient) {
                         for ((activePkg, s) in activeStarts) {
                             if (ts > s) totals[activePkg] = (totals[activePkg] ?: 0L) + (ts - s)
                         }
                         activeStarts.clear()
-                        lastNonTransientPkgForOpens = null
+                        openTracker.onExcludedHomeOrLockOut(ts)
                     }
                     lastForegroundPkg = pkg
                 }
@@ -134,6 +132,9 @@ class UsageTracker(
                     val start = activeStarts.remove(pkg)
                     if (start != null && ts > start && pkg !in excludedPackages) {
                         totals[pkg] = (totals[pkg] ?: 0L) + (ts - start)
+                    }
+                    if (!isTransient) {
+                        openTracker.onAppLeft(pkg, ts)
                     }
                     if (lastForegroundPkg == pkg) {
                         lastForegroundPkg = null
@@ -150,7 +151,7 @@ class UsageTracker(
                     }
                     activeStarts.clear()
                     lastForegroundPkg = null
-                    lastNonTransientPkgForOpens = null
+                    openTracker.onScreenOff(ts)
                 }
 
                 UsageEvents.Event.SCREEN_INTERACTIVE -> {
@@ -162,6 +163,7 @@ class UsageTracker(
                 }
             }
         }
+        val opens = openTracker.counts
 
         if (screenInteractive) {
             for ((activePkg, start) in activeStarts) {
@@ -357,6 +359,59 @@ class UsageTracker(
         buckets.toList()
     }
 
+    /**
+     * P2 Home redesign: computes yesterday's total foreground usage strictly up to
+     * the same time of day as right now, excluding LockOut and the default launcher.
+     */
+    suspend fun getYesterdaySameTimeOfDayMillis(): Long = withContext(Dispatchers.IO) {
+        if (!PermissionChecker.hasUsageStatsPermission(context)) return@withContext 0L
+        val zone = ZoneId.systemDefault()
+        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
+        val today = LocalDate.ofEpochDay(epochDay)
+        val yesterday = today.minusDays(1)
+        val nowMs = System.currentTimeMillis()
+        val todayStartMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val elapsedTodayMs = (nowMs - todayStartMs).coerceAtLeast(0L)
+        val yStartMs = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()
+        val yEndMs = minOf(yStartMs + elapsedTodayMs, todayStartMs)
+        if (yEndMs <= yStartMs) return@withContext 0L
+
+        val excluded = resolveExcludedPackages()
+        val events = usageStatsManager.queryEvents(yStartMs, yEndMs)
+        val event = UsageEvents.Event()
+        val activeStarts = mutableMapOf<String, Long>()
+        var totalMs = 0L
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: continue
+            val ts = event.timeStamp
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    if (pkg !in excluded) activeStarts[pkg] = ts
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    val s = activeStarts.remove(pkg)
+                    if (s != null && ts > s && pkg !in excluded) {
+                        totalMs += (ts - s)
+                    }
+                }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                    for ((p, s) in activeStarts) {
+                        if (ts > s && p !in excluded) totalMs += (ts - s)
+                    }
+                    activeStarts.clear()
+                }
+            }
+        }
+        for ((p, s) in activeStarts) {
+            if (yEndMs > s && p !in excluded) totalMs += (yEndMs - s)
+        }
+        totalMs
+    }
+
     suspend fun incrementPhoneUnlock() = withContext(Dispatchers.IO) {
         val epochDay = clockGuard.currentEpochDay()
         val current = db.dailyStatsDao().getForDay(epochDay) ?: DailyStatsEntity(epochDay = epochDay)
@@ -399,5 +454,14 @@ class UsageTracker(
         }.getOrDefault(packageName)
         labelCache[packageName] = resolved
         return resolved
+    }
+
+    private fun isTransientOverlayPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase()
+        return lower == "com.android.systemui" ||
+            lower.contains("inputmethod") ||
+            lower.contains("honeyboard") ||
+            lower.contains("permissioncontroller") ||
+            lower == "android"
     }
 }

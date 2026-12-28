@@ -465,24 +465,36 @@ class LockOutEngine(
                 }
             }
             RuleChangeDecision.QUEUE_FOR_TOMORROW -> {
-                // Save Auto Reduce config updates immediately while queuing the looser limit for tomorrow
+                // Only update Auto Reduce immediately if the Auto Reduce edit itself isn't loosening
                 if (existing != null) {
-                    val freq = AutoReduceFrequency.fromString(proposed.autoReduceFrequency)
-                    val restartedDue = if (proposed.autoReduceEnabled) {
-                        AutoReduceEngine.restartScheduleAfterManualRaise(epochDay + 1L, freq)
-                    } else {
-                        null
-                    }
-                    db.appRuleDao().upsert(
-                        existing.copy(
-                            autoReduceEnabled = proposed.autoReduceEnabled,
-                            autoReduceStepMinutes = proposed.autoReduceStepMinutes,
-                            autoReduceFrequency = proposed.autoReduceFrequency,
-                            autoReduceMinMinutes = proposed.autoReduceMinMinutes,
-                            autoReduceNextEpochDay = restartedDue,
-                            autoReduceNotifiedEpochDay = null
-                        )
+                    val autoReduceLooser = SettingsDayPolicy.isAutoReduceLooser(
+                        oldEnabled = existing.autoReduceEnabled,
+                        oldStep = existing.autoReduceStepMinutes,
+                        oldFreq = AutoReduceFrequency.fromString(existing.autoReduceFrequency),
+                        oldMin = existing.autoReduceMinMinutes,
+                        newEnabled = proposed.autoReduceEnabled,
+                        newStep = proposed.autoReduceStepMinutes,
+                        newFreq = AutoReduceFrequency.fromString(proposed.autoReduceFrequency),
+                        newMin = proposed.autoReduceMinMinutes
                     )
+                    if (!autoReduceLooser) {
+                        val freq = AutoReduceFrequency.fromString(proposed.autoReduceFrequency)
+                        val restartedDue = if (proposed.autoReduceEnabled) {
+                            AutoReduceEngine.restartScheduleAfterManualRaise(epochDay + 1L, freq)
+                        } else {
+                            null
+                        }
+                        db.appRuleDao().upsert(
+                            existing.copy(
+                                autoReduceEnabled = proposed.autoReduceEnabled,
+                                autoReduceStepMinutes = proposed.autoReduceStepMinutes,
+                                autoReduceFrequency = proposed.autoReduceFrequency,
+                                autoReduceMinMinutes = proposed.autoReduceMinMinutes,
+                                autoReduceNextEpochDay = restartedDue,
+                                autoReduceNotifiedEpochDay = null
+                            )
+                        )
+                    }
                 }
                 db.pendingChangeDao().upsertRuleChange(
                     PendingRuleChangeEntity(
@@ -509,9 +521,20 @@ class LockOutEngine(
         val epochDay = clockGuard.currentEpochDay()
         val today = LocalDate.ofEpochDay(epochDay)
         val existing = if (group.groupId > 0L) db.appGroupDao().getGroups().firstOrNull { it.groupId == group.groupId } else null
+        val existingMembers = if (existing != null) {
+            db.appGroupDao().getAllMembers()
+                .filter { it.groupId == existing.groupId }
+                .map { it.packageName }
+                .toSet()
+        } else emptySet()
 
         val freq = AutoReduceFrequency.fromString(group.autoReduceFrequency)
-        val isLoosening = existing != null && (group.sharedDailyLimitMinutes > existing.sharedDailyLimitMinutes || (existing.isEnabled && !group.isEnabled))
+        val isLoosening = existing != null && SettingsDayPolicy.isGroupLooser(
+            existing = existing,
+            proposed = group,
+            existingMembers = existingMembers,
+            proposedMembers = memberPackages.toSet()
+        )
 
         if (!isLoosening) {
             val nextDue = if (group.autoReduceEnabled) {

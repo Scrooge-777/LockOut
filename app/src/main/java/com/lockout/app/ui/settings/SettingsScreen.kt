@@ -349,13 +349,13 @@ fun SettingsScreen(
                 }
             }
 
-            // 7. Help
+            // 7. Help / User manual (always readable even when Settings Day is locked)
             item {
-                SettingsCategoryCard(title = "Help") {
+                SettingsCategoryCard(title = "User manual") {
                     SettingActionRow(
-                        title = "Offline user manual",
-                        subtitle = "Search every screen, setting, rule, and security note.",
-                        actionLabel = "Search",
+                        title = "User manual",
+                        subtitle = "All 9 guides — readable anytime, even when locked.",
+                        actionLabel = "Open",
                         onClick = onOpenHelp
                     )
                 }

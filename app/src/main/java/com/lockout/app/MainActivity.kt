@@ -56,6 +56,7 @@ import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.LimitHistoryEntity
 import com.lockout.app.domain.BackupManager
 import com.lockout.app.domain.DailyBarPoint
+import com.lockout.app.domain.EffectiveLimitResolver
 import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.PermissionChecker
 import com.lockout.app.domain.RuleChangeDecision
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
                 var permissions by remember { mutableStateOf(PermissionChecker.inspect(this)) }
                 var settingsDay by remember { mutableStateOf(app.prefs.settingsDayOfWeek) }
                 var usageSummary by remember { mutableStateOf<TodayUsageSummary?>(null) }
+                var yesterdaySameTimeMs by remember { mutableStateOf<Long?>(null) }
                 var statsOverview by remember { mutableStateOf<StatsOverview?>(null) }
                 var hourlyUsageToday by remember { mutableStateOf<List<Long>>(emptyList()) }
                 var debugUnlocked by remember { mutableStateOf(app.engine.isDebugUnlockedNow()) }
@@ -160,6 +162,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun refreshAll() {
+                    if (app.prefs.onboardingCompleted) {
+                        MonitorForegroundService.start(this)
+                    }
                     permissions = PermissionChecker.inspect(this)
                     debugUnlocked = app.engine.isDebugUnlockedNow()
                     debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
@@ -170,17 +175,25 @@ class MainActivity : ComponentActivity() {
                         val epochDay = app.clockGuard.currentEpochDay()
                         usageSummary = app.usageTracker.refreshTodayUsage()
                         usageCapturedElapsedMs = SystemClock.elapsedRealtime()
+                        yesterdaySameTimeMs = app.usageTracker.getYesterdaySameTimeOfDayMillis()
                         statsOverview = StatsCalculator.computeOverview(app.database, epochDay)
                         hourlyUsageToday = app.usageTracker.getHourlyUsageToday()
                     }
                 }
 
                 fun openInspect(pkg: String, label: String) {
+                    // B05: Clear previous app's graph & history immediately and guard stale async responses
+                    inspectedBars = emptyList()
+                    inspectedHistory = emptyList()
                     inspectedApp = InspectedApp(pkg, label)
                     scope.launch {
                         val epochDay = app.clockGuard.currentEpochDay()
-                        inspectedBars = StatsCalculator.getApp7DayBars(app.database, pkg, epochDay)
-                        inspectedHistory = app.database.limitHistoryDao().getHistory("APP", pkg)
+                        val bars = StatsCalculator.getApp7DayBars(app.database, pkg, epochDay)
+                        val hist = app.database.limitHistoryDao().getHistory("APP", pkg)
+                        if (inspectedApp?.packageName == pkg) {
+                            inspectedBars = bars
+                            inspectedHistory = hist
+                        }
                     }
                 }
 
@@ -217,11 +230,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                var isScreenStarted by remember { mutableStateOf(true) }
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_RESUME) {
-                            refreshAll()
+                        when (event) {
+                            Lifecycle.Event.ON_START -> isScreenStarted = true
+                            Lifecycle.Event.ON_STOP -> isScreenStarted = false
+                            Lifecycle.Event.ON_RESUME -> refreshAll()
+                            else -> Unit
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -232,9 +249,9 @@ class MainActivity : ComponentActivity() {
                     refreshAll()
                 }
 
-                // 1-second live ticker for HH:MM:SS timers, unlock countdowns, and debug pause timer
-                LaunchedEffect(showOnboarding) {
-                    if (showOnboarding) return@LaunchedEffect
+                // 1-second live ticker; pauses automatically when app is off screen (ON_STOP) to save battery
+                LaunchedEffect(showOnboarding, isScreenStarted) {
+                    if (showOnboarding || !isScreenStarted) return@LaunchedEffect
                     var tick = 0
                     while (true) {
                         delay(1000L)
@@ -262,6 +279,9 @@ class MainActivity : ComponentActivity() {
                     editAllApps != null -> EditAllLimitsScreen(
                         apps = editAllApps.orEmpty(),
                         rules = rules,
+                        groups = groups,
+                        groupMembers = groupMembers,
+                        usageByPkg = usageSummary?.apps.orEmpty().associate { it.packageName to it.foregroundMillis },
                         settingsDay = settingsDay,
                         isSettingsDay = isSettingsDay,
                         onStepLimit = { item, nextMin ->
@@ -273,6 +293,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         },
+                        onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
                         onBack = { editAllApps = null }
                     )
 
@@ -409,7 +430,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     ) { innerPadding ->
-                        val bottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 8.dp)
+                        // L04: Generous bottom padding so floating pill nav bar never hides the last card
+                        val bottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 28.dp)
                         Crossfade(
                             targetState = selectedTab,
                             animationSpec = tween(180),
@@ -419,7 +441,10 @@ class MainActivity : ComponentActivity() {
                                 0 -> TodayScreen(
                                     summary = usageSummary,
                                     statsOverview = statsOverview,
+                                    yesterdaySameTimeMillis = yesterdaySameTimeMs,
                                     rules = rules,
+                                    groups = groups,
+                                    groupMembers = groupMembers,
                                     permissions = permissions,
                                     protectionCheckEnabled = protectionCheck,
                                     debugUnlocked = debugUnlocked,
@@ -519,12 +544,24 @@ class MainActivity : ComponentActivity() {
                         nowElapsedMs = nowElapsedMs,
                         isAppActiveNow = isAppActive
                     )
+                    val usageMapForEff = usageSummary?.apps.orEmpty().associate { it.packageName to it.foregroundMillis }.toMutableMap().apply {
+                        put(target.packageName, todayUsed)
+                    }
+                    val effLimit = EffectiveLimitResolver.resolve(
+                        packageName = target.packageName,
+                        rule = existing,
+                        groups = groups,
+                        members = groupMembers,
+                        usageByPkg = usageMapForEff,
+                        pendingChange = pendingRuleChanges.firstOrNull { it.packageName == target.packageName }
+                    )
                     AppDetailAndLimitSheet(
                         packageName = target.packageName,
                         appLabel = target.label,
                         todayUsageMillis = todayUsed,
                         bars7Day = inspectedBars,
                         existing = existing,
+                        effectiveLimit = effLimit,
                         todayEpochDay = epochDay,
                         nowEpochMs = nowEpochMs,
                         isAppActiveNow = isAppActive,

@@ -5,8 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,15 +18,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -42,7 +47,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +77,9 @@ fun StatsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var mode by remember { mutableIntStateOf(0) } // 0 = Day, 1 = Week
+    var selectedHour by remember { mutableStateOf<Int?>(null) }
+    var selectedDayIdx by remember { mutableStateOf<Int?>(null) }
+    var showSavedInfo by remember { mutableStateOf(false) }
 
     var animateChart by remember { mutableStateOf(false) }
     LaunchedEffect(mode, hourlyUsageToday, overview) { animateChart = true }
@@ -167,49 +178,76 @@ fun StatsScreen(
                         val maxVal = (values.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(126.dp)
-                            ) {
-                                val gap = 5.dp.toPx()
-                                val barWidth = (size.width - gap * 23) / 24f
-                                val dotHeight = 8.dp.toPx()
-                                values.forEachIndexed { idx, v ->
-                                    val x = idx * (barWidth + gap)
-                                    if (v > 0L) {
-                                        val h = ((v.toFloat() / maxVal) * size.height * chartProgress).coerceAtLeast(dotHeight)
-                                        val topY = size.height - h
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(accent, ElectricViolet),
-                                                startY = topY,
-                                                endY = size.height
-                                            ),
-                                            topLeft = Offset(x, topY),
-                                            size = Size(barWidth, h),
-                                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                                        )
-                                    } else {
-                                        drawRoundRect(
-                                            color = trackColor,
-                                            topLeft = Offset(x, size.height - dotHeight),
-                                            size = Size(barWidth, dotHeight),
-                                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val density = LocalDensity.current
+                                val totalWidthPx = with(density) { maxWidth.toPx() }
+                                val gapPx = with(density) { 5.dp.toPx() }
+                                val barWidthPx = (totalWidthPx - gapPx * 23) / 24f
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(126.dp)
+                                            .pointerInput(values, barWidthPx, gapPx) {
+                                                detectTapGestures { offset ->
+                                                    val idx = (offset.x / (barWidthPx + gapPx)).toInt().coerceIn(0, 23)
+                                                    selectedHour = idx
+                                                }
+                                            }
+                                    ) {
+                                        val dotHeight = 8.dp.toPx()
+                                        values.forEachIndexed { idx, v ->
+                                            val x = idx * (barWidthPx + gapPx)
+                                            if (v > 0L) {
+                                                val h = ((v.toFloat() / maxVal) * size.height * chartProgress).coerceAtLeast(dotHeight)
+                                                val topY = size.height - h
+                                                drawRoundRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(accent, ElectricViolet),
+                                                        startY = topY,
+                                                        endY = size.height
+                                                    ),
+                                                    topLeft = Offset(x, topY),
+                                                    size = Size(barWidthPx, h),
+                                                    cornerRadius = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
+                                                )
+                                            } else {
+                                                drawRoundRect(
+                                                    color = trackColor,
+                                                    topLeft = Offset(x, size.height - dotHeight),
+                                                    size = Size(barWidthPx, dotHeight),
+                                                    cornerRadius = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // B04: Position each label strictly from its bar's exact centre x-coordinate
+                                    Box(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+                                        listOf(0 to "0", 6 to "6", 12 to "12", 18 to "18", 23 to "23").forEach { (hourIdx, lbl) ->
+                                            val centerX = hourIdx * (barWidthPx + gapPx) + barWidthPx / 2f
+                                            val labelHalfPx = with(density) { 12.dp.toPx() }
+                                            val clampedLeft = (centerX - labelHalfPx).coerceIn(0f, (totalWidthPx - labelHalfPx * 2f).coerceAtLeast(0f))
+                                            Text(
+                                                text = lbl,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                modifier = Modifier
+                                                    .width(24.dp)
+                                                    .offset(x = with(density) { clampedLeft.toDp() })
+                                            )
+                                        }
+                                    }
+                                    // Tap readout pill for selected hour
+                                    selectedHour?.let { hr ->
+                                        Text(
+                                            text = String.format("%02d:00–%02d:59 · %s", hr, hr, formatQuietDuration(values[hr])),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accent,
+                                            modifier = Modifier.padding(top = 4.dp)
                                         )
                                     }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                listOf("0", "6", "12", "18", "23h").forEach { lbl ->
-                                    Text(
-                                        text = lbl,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
@@ -219,53 +257,82 @@ fun StatsScreen(
                         val maxVal = (bars.maxOfOrNull { it.totalForegroundMillis } ?: 1L).coerceAtLeast(1L).toFloat()
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(126.dp)
-                            ) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val density = LocalDensity.current
+                                val totalWidthPx = with(density) { maxWidth.toPx() }
                                 val count = bars.size.coerceAtLeast(1)
-                                val gap = 16.dp.toPx()
-                                val barWidth = (size.width - gap * (count - 1)) / count
-                                val minH = 10.dp.toPx()
-                                bars.forEachIndexed { i, pt ->
-                                    val x = i * (barWidth + gap)
-                                    if (pt.totalForegroundMillis > 0L) {
-                                        val h = ((pt.totalForegroundMillis.toFloat() / maxVal) * size.height * chartProgress).coerceAtLeast(minH)
-                                        val topY = size.height - h
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(accent, ElectricViolet),
-                                                startY = topY,
-                                                endY = size.height
-                                            ),
-                                            topLeft = Offset(x, topY),
-                                            size = Size(barWidth, h),
-                                            cornerRadius = CornerRadius(12f, 12f)
-                                        )
-                                    } else {
-                                        drawRoundRect(
-                                            color = trackColor,
-                                            topLeft = Offset(x, size.height - minH),
-                                            size = Size(barWidth, minH),
-                                            cornerRadius = CornerRadius(12f, 12f)
+                                val gapPx = with(density) { 16.dp.toPx() }
+                                val barWidthPx = (totalWidthPx - gapPx * (count - 1)) / count
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(126.dp)
+                                            .pointerInput(bars, barWidthPx, gapPx) {
+                                                detectTapGestures { offset ->
+                                                    if (bars.isNotEmpty()) {
+                                                        val idx = (offset.x / (barWidthPx + gapPx)).toInt().coerceIn(0, bars.lastIndex)
+                                                        selectedDayIdx = idx
+                                                    }
+                                                }
+                                            }
+                                    ) {
+                                        val minH = 10.dp.toPx()
+                                        bars.forEachIndexed { i, pt ->
+                                            val x = i * (barWidthPx + gapPx)
+                                            if (pt.totalForegroundMillis > 0L) {
+                                                val h = ((pt.totalForegroundMillis.toFloat() / maxVal) * size.height * chartProgress).coerceAtLeast(minH)
+                                                val topY = size.height - h
+                                                drawRoundRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(accent, ElectricViolet),
+                                                        startY = topY,
+                                                        endY = size.height
+                                                    ),
+                                                    topLeft = Offset(x, topY),
+                                                    size = Size(barWidthPx, h),
+                                                    cornerRadius = CornerRadius(12f, 12f)
+                                                )
+                                            } else {
+                                                drawRoundRect(
+                                                    color = trackColor,
+                                                    topLeft = Offset(x, size.height - minH),
+                                                    size = Size(barWidthPx, minH),
+                                                    cornerRadius = CornerRadius(12f, 12f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // L03: Weekday letters centred directly under their bars
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        bars.forEach { pt ->
+                                            val dayLabel = LocalDate.ofEpochDay(pt.epochDay)
+                                                .dayOfWeek
+                                                .getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                                            Text(
+                                                text = dayLabel,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                    selectedDayIdx?.takeIf { it in bars.indices }?.let { idx ->
+                                        val pt = bars[idx]
+                                        val dayName = LocalDate.ofEpochDay(pt.epochDay).dayOfWeek
+                                            .getDisplayName(TextStyle.FULL, Locale.getDefault())
+                                        Text(
+                                            text = "$dayName · ${formatQuietDuration(pt.totalForegroundMillis)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accent,
+                                            modifier = Modifier.padding(top = 4.dp)
                                         )
                                     }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                bars.forEach { pt ->
-                                    val dayLabel = LocalDate.ofEpochDay(pt.epochDay)
-                                        .dayOfWeek
-                                        .getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                                    Text(
-                                        text = dayLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
@@ -282,14 +349,17 @@ fun StatsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatTile(
-                        label = "Unlocks",
+                        label = "Phone unlocks",
                         value = "$unlocksValue",
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     StatTile(
-                        label = "Saved",
+                        label = "Saved ⓘ",
                         value = formatQuietDuration(savedMillis),
-                        modifier = Modifier.weight(1f).fillMaxHeight()
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { showSavedInfo = true }
                     )
                     StatTile(
                         label = "Streak",
@@ -429,6 +499,22 @@ fun StatsScreen(
                 }
             }
         }
+    }
+
+    if (showSavedInfo) {
+        AlertDialog(
+            onDismissRequest = { showSavedInfo = false },
+            title = { Text("How Saved is calculated") },
+            text = {
+                Text(
+                    "Saved compares today's usage of limited apps against their average over the prior 7 days. " +
+                        "If you used less than your baseline, the difference counts as time saved. Negative values count as 0m."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSavedInfo = false }) { Text("Got it") }
+            }
+        )
     }
 }
 

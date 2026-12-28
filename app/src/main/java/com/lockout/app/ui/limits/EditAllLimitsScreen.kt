@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,17 +16,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,8 +43,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lockout.app.data.db.AppGroupEntity
+import com.lockout.app.data.db.AppGroupMemberCrossRef
 import com.lockout.app.data.db.AppRuleEntity
+import com.lockout.app.domain.EffectiveLimitResolver
 import com.lockout.app.ui.components.AppIconImage
+import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -47,16 +60,38 @@ import java.util.Locale
 fun EditAllLimitsScreen(
     apps: List<InstalledAppItem>,
     rules: List<AppRuleEntity>,
+    groups: List<AppGroupEntity> = emptyList(),
+    groupMembers: List<AppGroupMemberCrossRef> = emptyList(),
+    usageByPkg: Map<String, Long> = emptyMap(),
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
     onStepLimit: suspend (InstalledAppItem, Int?) -> Unit,
+    onInspectApp: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    var searchQuery by remember { mutableStateOf("") }
+
     val rulesMap = rules.associateBy { it.packageName }
+    val effectiveMap = EffectiveLimitResolver.resolveAll(
+        packageNames = apps.map { it.packageName },
+        rules = rules,
+        groups = groups,
+        members = groupMembers,
+        usageByPkg = usageByPkg
+    )
     val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+
+    // P2: Filter by search and sort by most used first
+    val filteredSortedApps = remember(apps, searchQuery, usageByPkg) {
+        apps.filter { searchQuery.isBlank() || it.label.contains(searchQuery, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<InstalledAppItem> { usageByPkg[it.packageName] ?: 0L }
+                    .thenBy { it.label.lowercase() }
+            )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -87,6 +122,25 @@ fun EditAllLimitsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search apps...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             if (!isSettingsDay) {
                 item {
                     Text(
@@ -98,10 +152,13 @@ fun EditAllLimitsScreen(
                 }
             }
 
-            items(apps, key = { it.packageName }) { app ->
+            items(filteredSortedApps, key = { it.packageName }) { app ->
                 val rule = rulesMap[app.packageName]
-                val currentMin = rule?.dailyLimitMinutes
-                val canDecrease = currentMin != null && currentMin > 0
+                val eff = effectiveMap[app.packageName]
+                val usedMs = usageByPkg[app.packageName] ?: 0L
+                val currentMin = if (rule?.isEnabled == true) rule.dailyLimitMinutes else null
+                val hasEffective = eff?.hasAnyRestriction == true
+                val canDecrease = currentMin != null && currentMin > 5
                 val canIncrease = isSettingsDay || currentMin == null
 
                 Row(
@@ -121,35 +178,52 @@ fun EditAllLimitsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val subtitle = buildString {
+                            append("Today: ${formatQuietDuration(usedMs)}")
+                            if (hasEffective) {
+                                append(" · ${eff?.summaryLabel()}")
+                            }
+                        }
                         Text(
-                            text = if (currentMin == null) "Off" else "${currentMin}m",
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (currentMin == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                            fontWeight = if (hasEffective) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (hasEffective) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val next = ((currentMin ?: 0) - 5).let { if (it <= 0) 5 else it }
-                                scope.launch { onStepLimit(app, next) }
-                            },
-                            enabled = canDecrease,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) { Text("-5") }
+                    if (!hasEffective) {
+                        TextButton(
+                            onClick = { onInspectApp(app.packageName, app.label) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Set limit")
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val next = ((currentMin ?: 0) - 5).let { if (it <= 0) 5 else it }
+                                    scope.launch { onStepLimit(app, next) }
+                                },
+                                enabled = canDecrease,
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("-5") }
 
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val next = (currentMin ?: 0) + 5
-                                scope.launch { onStepLimit(app, next) }
-                            },
-                            enabled = canIncrease,
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) { Text("+5") }
+                            FilledTonalButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val next = (currentMin ?: 0) + 5
+                                    scope.launch { onStepLimit(app, next) }
+                                },
+                                enabled = canIncrease,
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("+5") }
+                        }
                     }
                 }
             }

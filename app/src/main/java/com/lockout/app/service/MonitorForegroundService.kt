@@ -13,7 +13,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.lockout.app.LockOutApp
 import com.lockout.app.domain.LockEvaluation
-import com.lockout.app.domain.LockReason
 import com.lockout.app.domain.NotificationHelper
 import com.lockout.app.ui.lock.CountdownOverlayController
 import com.lockout.app.ui.lock.LockScreenActivity
@@ -28,13 +27,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/**
+ * Monitors foreground usage every 1 second while the screen is on.
+ *
+ * B02 fix:
+ * - Shows the 30-second countdown warning 30s BEFORE the limit is reached.
+ * - If less than 30s remains when the app opens, counts down only the remaining seconds.
+ * - As soon as the limit hits 0 (eval is Locked), locks IMMEDIATELY — never adds extra usage.
+ */
 class MonitorForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var loopJob: Job? = null
     private lateinit var countdownOverlay: CountdownOverlayController
 
-    private var countdownPkg: String? = null
-    private var countdownEndsAtElapsedMs: Long = 0L
+    private var warningPkg: String? = null
     private var lastForegroundPkg: String? = null
     private var tickCounter = 0
     private val screenStateReceiver = ScreenStateReceiver()
@@ -62,17 +68,16 @@ class MonitorForegroundService : Service() {
     private fun startMonitorLoop() {
         val app = application as LockOutApp
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        var lastUsageRefreshMs = 0L
         var lastRolloverCheckMs = 0L
         var lastRolloverEpochDay = -1L
-        var cachedSummary: com.lockout.app.domain.TodayUsageSummary? = null
 
         loopJob = serviceScope.launch {
             while (isActive) {
                 runCatching {
                     val nowElapsed = SystemClock.elapsedRealtime()
                     val currentDay = app.clockGuard.currentEpochDay()
-                    // Run rollover & Auto Reduce only when the day changes or once every 60s
+
+                    // Run rollover & Auto Reduce on day change or once every 60s
                     if (currentDay != lastRolloverEpochDay || nowElapsed - lastRolloverCheckMs >= 60_000L) {
                         app.engine.onTickRolloverAndAutoLimits()
                         lastRolloverEpochDay = currentDay
@@ -81,18 +86,17 @@ class MonitorForegroundService : Service() {
 
                     if (!pm.isInteractive) {
                         countdownOverlay.dismiss()
-                        countdownPkg = null
+                        warningPkg = null
+                        lastForegroundPkg = null
                         app.engine.updateSessionAndWarnings(null)
                         delay(2000L)
                         return@runCatching
                     }
 
-                    if (cachedSummary == null || nowElapsed - lastUsageRefreshMs >= 3000L) {
-                        cachedSummary = app.usageTracker.refreshTodayUsage()
-                        lastUsageRefreshMs = nowElapsed
-                    }
+                    // 1-second usage refresh while screen is interactive so limits fire accurately (<= 2s)
+                    val summary = app.usageTracker.refreshTodayUsage()
                     val fgPkg = LockOutAccessibilityService.currentForegroundPackage
-                        ?: cachedSummary?.currentForegroundPackage
+                        ?: summary.currentForegroundPackage
 
                     if (LockOutAccessibilityService.consumeLastLocked() != null) {
                         lastForegroundPkg = null
@@ -102,45 +106,35 @@ class MonitorForegroundService : Service() {
 
                     if (fgPkg != null && fgPkg != packageName) {
                         val eval = app.engine.evaluatePackage(fgPkg)
-                        if (eval is LockEvaluation.Locked) {
-                            val wasAlreadyUsingMidSession =
-                                (lastForegroundPkg == fgPkg) &&
-                                    (eval.reason == LockReason.DAILY_TIME_LIMIT ||
-                                        eval.reason == LockReason.GROUP_TIME_LIMIT ||
-                                        eval.reason == LockReason.SESSION_COOLDOWN)
-
-                            if (wasAlreadyUsingMidSession) {
-                                val now = SystemClock.elapsedRealtime()
-                                if (countdownPkg != fgPkg) {
-                                    countdownPkg = fgPkg
-                                    countdownEndsAtElapsedMs = now + 30_000L
-                                }
-                                val secLeft = ((countdownEndsAtElapsedMs - now) / 1000L).toInt()
-                                if (secLeft > 0) {
-                                    countdownOverlay.showOrUpdate(resolveLabel(fgPkg), secLeft)
-                                } else {
-                                    countdownOverlay.dismiss()
-                                    countdownPkg = null
-                                    showLock(fgPkg, eval)
-                                }
-                            } else {
+                        when (eval) {
+                            is LockEvaluation.Locked -> {
+                                // Lock IMMEDIATELY at limit — warning NEVER grants extra grace time
                                 countdownOverlay.dismiss()
-                                countdownPkg = null
+                                warningPkg = null
+                                lastForegroundPkg = null
                                 showLock(fgPkg, eval)
                             }
-                        } else {
-                            if (countdownPkg != null) {
-                                countdownOverlay.dismiss()
-                                countdownPkg = null
-                            }
-                            if (lastForegroundPkg != fgPkg && app.engine.shouldShowPauseBeforeOpen(fgPkg)) {
-                                PauseOpenActivity.launch(this@MonitorForegroundService, fgPkg, resolveLabel(fgPkg))
+                            is LockEvaluation.Allowed -> {
+                                val remMs = eval.minRemainingMillis
+                                if (remMs != null && remMs in 1L..WARNING_WINDOW_MS) {
+                                    // Early 30s warning BEFORE reaching the limit (counts down remaining time only)
+                                    val secLeft = ((remMs + 999L) / 1000L).toInt().coerceIn(1, 30)
+                                    warningPkg = fgPkg
+                                    countdownOverlay.showOrUpdate(resolveLabel(fgPkg), secLeft)
+                                } else if (warningPkg != null) {
+                                    countdownOverlay.dismiss()
+                                    warningPkg = null
+                                }
+
+                                if (lastForegroundPkg != fgPkg && app.engine.shouldShowPauseBeforeOpen(fgPkg)) {
+                                    PauseOpenActivity.launch(this@MonitorForegroundService, fgPkg, resolveLabel(fgPkg))
+                                }
+                                lastForegroundPkg = fgPkg
                             }
                         }
-                        lastForegroundPkg = fgPkg
                     } else {
                         countdownOverlay.dismiss()
-                        countdownPkg = null
+                        warningPkg = null
                     }
 
                     tickCounter++
@@ -205,13 +199,16 @@ class MonitorForegroundService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 1001
+        const val WARNING_WINDOW_MS = 30_000L
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorForegroundService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
     }

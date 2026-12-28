@@ -49,8 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lockout.app.data.db.AppGroupEntity
+import com.lockout.app.data.db.AppGroupMemberCrossRef
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.domain.AppUsageSnapshot
+import com.lockout.app.domain.EffectiveLimitResolver
 import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.domain.PermissionChecklistState
@@ -72,7 +75,10 @@ import kotlin.math.abs
 fun TodayScreen(
     summary: TodayUsageSummary?,
     statsOverview: StatsOverview?,
+    yesterdaySameTimeMillis: Long? = null,
     rules: List<AppRuleEntity>,
+    groups: List<AppGroupEntity> = emptyList(),
+    groupMembers: List<AppGroupMemberCrossRef> = emptyList(),
     permissions: PermissionChecklistState,
     protectionCheckEnabled: Boolean,
     debugUnlocked: Boolean = false,
@@ -92,7 +98,18 @@ fun TodayScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val apps = summary?.apps.orEmpty()
     val usageByPkg = apps.associateBy { it.packageName }
-    val activeRules = rules.filter { it.isEnabled && it.dailyLimitMinutes != null }
+    val usageMillisByPkg = apps.associate { it.packageName to it.foregroundMillis }
+    val candidateLimitedPkgs = (rules.filter { it.isEnabled }.map { it.packageName } +
+        groupMembers.map { it.packageName }).toSet()
+    val effectiveMap = EffectiveLimitResolver.resolveAll(
+        packageNames = candidateLimitedPkgs,
+        rules = rules,
+        groups = groups,
+        members = groupMembers,
+        usageByPkg = usageMillisByPkg
+    )
+    val activeEffective = effectiveMap.values.filter { it.effectiveDailyLimitMinutes != null }
+    val rulesByPkg = rules.associateBy { it.packageName }
 
     val topForRing = apps.take(4)
     val otherMs = apps.drop(4).sumOf { it.foregroundMillis }
@@ -264,33 +281,55 @@ fun TodayScreen(
                         }
                     }
 
-                    // Centered color dot legend
+                    // P2: App names + durations + Other inside ring legend
                     if (legendEntries.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            legendEntries.take(5).forEach { (_, _, color) ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                )
+                            legendEntries.forEach { (label, ms, color) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = formatQuietDuration(ms),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Delta pill vs yesterday
-                    val yesterdayMs = statsOverview?.yesterdayTotalForegroundMillis ?: 0L
+                    // P2: Delta pill comparing today vs yesterday up to the same time of day
+                    val yesterdayMs = yesterdaySameTimeMillis ?: statsOverview?.yesterdayTotalForegroundMillis ?: 0L
                     val todayMs = summary?.totalForegroundMillis ?: 0L
                     if (yesterdayMs > 0L) {
                         val diffMs = todayMs - yesterdayMs
                         val isLess = diffMs <= 0L
+                        val suffix = if (yesterdaySameTimeMillis != null) "by now yesterday" else "vs yesterday"
                         val diffLabel = when {
-                            abs(diffMs) < 60_000L -> "Same as yesterday"
-                            isLess -> "↓ ${formatQuietDuration(-diffMs)} vs yesterday"
-                            else -> "↑ ${formatQuietDuration(diffMs)} vs yesterday"
+                            abs(diffMs) < 60_000L -> "Same as $suffix"
+                            isLess -> "↓ ${formatQuietDuration(-diffMs)} vs $suffix"
+                            else -> "↑ ${formatQuietDuration(diffMs)} vs $suffix"
                         }
                         Box(
                             modifier = Modifier
@@ -308,33 +347,37 @@ fun TodayScreen(
                 }
             }
 
-            if (activeRules.isNotEmpty()) {
+            if (activeEffective.isNotEmpty()) {
                 item {
                     SectionLabel("LIMITED APPS")
                 }
-                items(activeRules, key = { "limit_${it.packageName}" }) { rule ->
-                    val baseUsedMs = usageByPkg[rule.packageName]?.foregroundMillis ?: 0L
-                    val isAppActive = activeForegroundPackage == rule.packageName
+                items(activeEffective, key = { "limit_${it.packageName}" }) { eff ->
+                    val pkg = eff.packageName
+                    val appLabel = rulesByPkg[pkg]?.appLabel ?: usageByPkg[pkg]?.appLabel ?: pkg
+                    val baseUsedMs = usageByPkg[pkg]?.foregroundMillis ?: 0L
+                    val isAppActive = activeForegroundPackage == pkg
                     val usedMs = LiveTimerMath.computeLiveUsedMillis(
                         baseUsedMillis = baseUsedMs,
                         baseCapturedElapsedMs = usageCapturedElapsedMs,
                         nowElapsedMs = nowElapsedMs,
                         isAppActiveNow = isAppActive
                     )
-                    val limitMs = (rule.dailyLimitMinutes ?: 0) * 60_000L
-                    val leftMs = (limitMs - usedMs).coerceAtLeast(0L)
+                    val limitMs = (eff.effectiveDailyLimitMinutes ?: 0) * 60_000L
+                    val deltaSinceCapture = (usedMs - baseUsedMs).coerceAtLeast(0L)
+                    val leftMs = ((eff.effectiveRemainingMillis ?: (limitMs - usedMs)) - deltaSinceCapture).coerceAtLeast(0L)
                     val unlockInMs = if (leftMs <= 0L) {
                         LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault())
                     } else 0L
+                    val displayLabel = if (eff.controllingGroupName != null) "$appLabel · ${eff.controllingGroupName}" else appLabel
                     V2LimitedAppCard(
-                        packageName = rule.packageName,
-                        appLabel = rule.appLabel,
-                        usedMillis = usedMs,
+                        packageName = pkg,
+                        appLabel = displayLabel,
+                        usedMillis = (limitMs - leftMs).coerceAtLeast(0L),
                         limitMillis = limitMs,
                         leftMillis = leftMs,
                         unlockInMillis = unlockInMs,
                         isActiveNow = isAppActive,
-                        onClick = { onInspectApp(rule.packageName, rule.appLabel) }
+                        onClick = { onInspectApp(pkg, appLabel) }
                     )
                 }
             } else {
@@ -365,9 +408,11 @@ fun TodayScreen(
                     val isNeverLock = remember(app.packageName) {
                         NeverLockAllowlist.isNeverLock(context, app.packageName)
                     }
+                    val eff = effectiveMap[app.packageName]
                     MostUsedAppRow(
                         app = app,
                         isNeverLock = isNeverLock,
+                        effectiveLimit = eff,
                         onInspect = { onInspectApp(app.packageName, app.appLabel) }
                     )
                 }
@@ -399,10 +444,12 @@ private fun V2LimitedAppCard(
     isActiveNow: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val noAnim = remember(context) { com.lockout.app.ui.components.areAnimationsRemoved(context) }
     val targetProgress = if (limitMillis > 0L) (usedMillis.toFloat() / limitMillis.toFloat()).coerceIn(0f, 1f) else 0f
     val progress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        animationSpec = if (noAnim) tween(0) else tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "liveBarProgress"
     )
     val barColor = when {
@@ -468,44 +515,81 @@ private fun V2LimitedAppCard(
 private fun MostUsedAppRow(
     app: AppUsageSnapshot,
     isNeverLock: Boolean,
+    effectiveLimit: com.lockout.app.domain.EffectiveAppLimit?,
     onInspect: () -> Unit
 ) {
-    Row(
+    val hasLimit = effectiveLimit?.effectiveDailyLimitMinutes != null
+    val limitMs = (effectiveLimit?.effectiveDailyLimitMinutes ?: 0) * 60_000L
+    val leftMs = effectiveLimit?.effectiveRemainingMillis ?: 0L
+    val progress = if (limitMs > 0L) ((limitMs - leftMs).toFloat() / limitMs.toFloat()).coerceIn(0.02f, 1f) else 0f
+    val barColor = when {
+        hasLimit && leftMs <= 0L -> ElectricLocked
+        hasLimit && leftMs < 5 * 60_000L -> ElectricAmber
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .v2Card(20.dp)
             .then(if (isNeverLock) Modifier else Modifier.clickable(onClick = onInspect))
             .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AppIconImage(packageName = app.packageName, contentDescription = app.appLabel, size = 36.dp, cornerRadius = 10.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = app.appLabel,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = formatQuietDuration(app.foregroundMillis),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIconImage(packageName = app.packageName, contentDescription = app.appLabel, size = 36.dp, cornerRadius = 10.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.appLabel,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatQuietDuration(app.foregroundMillis),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            when {
+                isNeverLock -> Text(
+                    text = "Always allowed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                hasLimit -> Text(
+                    text = if (leftMs <= 0L) "Locked" else "${formatQuietDuration(leftMs)} left",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (leftMs <= 0L) ElectricLocked else MaterialTheme.colorScheme.primary
+                )
+                else -> TextButton(
+                    onClick = onInspect,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Set limit", style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
-        if (isNeverLock) {
-            Text(
-                text = "Always allowed",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            TextButton(
-                onClick = onInspect,
-                modifier = Modifier.heightIn(min = 48.dp)
+        if (hasLimit && !isNeverLock) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Text("Set limit", style = MaterialTheme.typography.labelMedium)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(barColor)
+                )
             }
         }
     }

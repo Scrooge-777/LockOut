@@ -17,6 +17,7 @@ import com.lockout.app.data.db.PendingGroupChangeEntity
 import com.lockout.app.data.db.PendingRuleChangeEntity
 import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceFrequency
+import com.lockout.app.domain.EffectiveLimitResolver
 import com.lockout.app.ui.components.AutoReduceSection
 import com.lockout.app.ui.components.LockOutIcons
 import com.lockout.app.ui.components.V2SegmentedPill
@@ -158,6 +159,17 @@ fun LimitsScreen(
 
     val rulesMap = rules.associateBy { it.packageName }
     val usageMap = todayApps.associateBy { it.packageName }
+    val usageMillisMap = todayApps.associate { it.packageName to it.foregroundMillis }
+    val effectiveMap = remember(installedApps, rules, groups, groupMembers, usageMillisMap, pendingRuleChanges) {
+        EffectiveLimitResolver.resolveAll(
+            packageNames = installedApps.map { it.packageName },
+            rules = rules,
+            groups = groups,
+            members = groupMembers,
+            usageByPkg = usageMillisMap,
+            pendingChanges = pendingRuleChanges
+        )
+    }
 
     val sortedFilteredApps = remember(installedApps, rulesMap, usageMap, searchQuery, showSystemApps) {
         installedApps
@@ -362,9 +374,10 @@ fun LimitsScreen(
 
                     items(sortedFilteredApps, key = { it.packageName }) { appItem ->
                         val rule = rulesMap[appItem.packageName]
+                        val eff = effectiveMap[appItem.packageName]
                         val usedMs = usageMap[appItem.packageName]?.foregroundMillis ?: 0L
                         val isSelected = appItem.packageName in selectedPackages
-                        val limitMin = if (rule?.isEnabled == true) rule.dailyLimitMinutes else null
+                        val limitMin = eff?.effectiveDailyLimitMinutes
                         val isAutoReduce = rule?.isEnabled == true && rule.autoReduceEnabled
 
                         Row(
@@ -416,7 +429,12 @@ fun LimitsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = buildRuleCaption(rule, usedMs),
+                                    text = buildString {
+                                        append(buildRuleCaption(rule, usedMs))
+                                        if (eff?.controllingGroupName != null && eff.controllingGroupLimitMinutes != null) {
+                                            append(" · ${eff.controllingGroupLimitMinutes}m (${eff.controllingGroupName})")
+                                        }
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -435,10 +453,7 @@ fun LimitsScreen(
                                 isAutoReduce -> MaterialTheme.colorScheme.onPrimary
                                 else -> androidx.compose.ui.graphics.Color.White
                             }
-                            val pillText = when (limitMin) {
-                                null -> "Off"
-                                else -> if (limitMin >= 60 && limitMin % 60 == 0) "${limitMin / 60}h" else "${limitMin}m"
-                            }
+                            val pillText = eff?.badgeLabel() ?: "Off"
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))

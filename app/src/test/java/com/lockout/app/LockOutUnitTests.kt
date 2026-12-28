@@ -470,22 +470,192 @@ class LockOutUnitTests {
     @Test
     fun helpManualCoversCategoriesAndSearchFiltersCorrectly() {
         val manual = com.lockout.app.domain.HelpManual
+        assertEquals(9, manual.entries.size)
         assertEquals(manual.entries.size, manual.filter("").size)
 
+        // Exact 9 required topics exist
+        val titles = manual.entries.map { it.title }.toSet()
+        val required = listOf(
+            "Permissions setup",
+            "App and group limits",
+            "15-minute pass",
+            "Lock screen",
+            "Loosening day",
+            "Auto reduce and auto limits",
+            "Open limit, cooldown and bedtime",
+            "Streaks, reports and backup",
+            "Troubleshooting"
+        )
+        assertTrue(required.all { it in titles })
+
         // Category filter works
-        val securityItems = manual.filter("", "Security")
-        assertTrue(securityItems.isNotEmpty())
-        assertTrue(securityItems.all { it.category == "Security" })
+        val lockingItems = manual.filter("", "Locking")
+        assertTrue(lockingItems.isNotEmpty())
+        assertTrue(lockingItems.all { it.category == "Locking" })
 
         // Case-insensitive multi-word search
         val autoReduce = manual.filter("auto midnight")
-        assertTrue(autoReduce.any { it.id == "limit_auto_reduce" })
+        assertTrue(autoReduce.any { it.id == "auto_reduce_limits" })
 
         // Bedtime + pass search
-        val pass = manual.filter("15-min bedtime")
-        assertTrue(pass.any { it.id == "limit_pass" })
+        val pass = manual.filter("15-minute bedtime")
+        assertTrue(pass.any { it.id == "pass_15_min" })
 
         // No results
         assertTrue(manual.filter("xyznonexistentterm123").isEmpty())
+    }
+
+    @Test
+    fun p0EffectiveLimitResolverUsesGroupAndAppSingleSourceOfTruth() {
+        val resolver = com.lockout.app.domain.EffectiveLimitResolver
+        val ig = "com.instagram.android"
+        val social = AppGroupEntity(groupId = 10L, name = "Social", sharedDailyLimitMinutes = 20)
+        val member = com.lockout.app.data.db.AppGroupMemberCrossRef(10L, ig)
+
+        // Group-only app (no own rule) must NOT report Off
+        val groupOnly = resolver.resolve(
+            packageName = ig,
+            rule = null,
+            groups = listOf(social),
+            members = listOf(member),
+            usageByPkg = mapOf(ig to 5 * 60_000L)
+        )
+        assertEquals(20, groupOnly.effectiveDailyLimitMinutes)
+        assertEquals("Social", groupOnly.controllingGroupName)
+        assertEquals("20m", groupOnly.badgeLabel())
+        assertTrue(groupOnly.hasAnyRestriction)
+        assertFalse(groupOnly.isLockedByTimeLimit)
+
+        // Tighter remaining group limit wins over looser own rule
+        val ownRule = AppRuleEntity(ig, "Instagram", dailyLimitMinutes = 40)
+        val mixed = resolver.resolve(
+            packageName = ig,
+            rule = ownRule,
+            groups = listOf(social),
+            members = listOf(member),
+            usageByPkg = mapOf(ig to 21 * 60_000L)
+        )
+        assertTrue(mixed.isLockedByTimeLimit)
+        assertEquals(0L, mixed.effectiveRemainingMillis)
+        assertEquals("Social", mixed.controllingGroupName)
+    }
+
+    @Test
+    fun p0SettingsDayPolicyBlocksAllLooseningAndAllowsTightening() {
+        val monday = LocalDate.of(2026, 12, 28) // Monday (not Settings Day)
+        val existing = AppRuleEntity(
+            packageName = "com.instagram.android",
+            appLabel = "Instagram",
+            dailyLimitMinutes = 30,
+            dailyOpenLimit = 5,
+            sessionLimitMinutes = 15,
+            sessionCooldownMinutes = 10,
+            bedtimeEnabled = true,
+            blockedDomainsCsv = "instagram.com",
+            isEnabled = true,
+            autoReduceEnabled = true,
+            autoReduceStepMinutes = 5,
+            autoReduceFrequency = AutoReduceFrequency.DAILY.name,
+            autoReduceMinMinutes = 15
+        )
+
+        // Loosening blocked on Monday across every field
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(dailyLimitMinutes = 35), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(dailyOpenLimit = 6), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(sessionLimitMinutes = 20), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(sessionCooldownMinutes = 5), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(bedtimeEnabled = false), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(blockedDomainsCsv = ""), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceEnabled = false), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceStepMinutes = 1), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceMinMinutes = 20), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceFrequency = AutoReduceFrequency.WEEKLY.name), monday, DayOfWeek.SUNDAY))
+
+        // Tightening allowed on Monday across every field
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(dailyLimitMinutes = 20), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(dailyOpenLimit = 3), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(sessionLimitMinutes = 10), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(sessionCooldownMinutes = 15), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(blockedDomainsCsv = "instagram.com, reels.instagram.com"), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceStepMinutes = 10), monday, DayOfWeek.SUNDAY))
+        assertEquals(RuleChangeDecision.APPLY_NOW, SettingsDayPolicy.evaluateRuleChange(existing, existing.copy(autoReduceMinMinutes = 10), monday, DayOfWeek.SUNDAY))
+
+        // Group member removal is loosening
+        val grp = AppGroupEntity(1L, "Social", sharedDailyLimitMinutes = 30, autoReduceEnabled = true, autoReduceStepMinutes = 5, autoReduceFrequency = "DAILY", autoReduceMinMinutes = 15)
+        assertTrue(SettingsDayPolicy.isGroupLooser(grp, grp, setOf("a", "b"), setOf("a")))
+        assertFalse(SettingsDayPolicy.isGroupLooser(grp, grp.copy(sharedDailyLimitMinutes = 25), setOf("a"), setOf("a", "b")))
+    }
+
+    @Test
+    fun p0ExactLimitLocksWithoutExtraGraceAndReportsEarlyWarningWindow() {
+        val rule = AppRuleEntity("com.instagram.android", "Instagram", dailyLimitMinutes = 20)
+
+        // 20s before limit -> Allowed with exact 20_000ms left (triggers early warning overlay)
+        val before = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 20 * 60_000L - 20_000L,
+            todayOpenCount = 1,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = null,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 12 * 60,
+            elapsedNowMs = 10_000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(before is LockEvaluation.Allowed)
+        assertEquals(20_000L, (before as LockEvaluation.Allowed).minRemainingMillis)
+
+        // At exact 20m -> Locked immediately (zero extra grace)
+        val exact = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 20 * 60_000L,
+            todayOpenCount = 1,
+            groups = emptyList(),
+            sessionState = null,
+            todayPass = null,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 12 * 60,
+            elapsedNowMs = 30_000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(exact is LockEvaluation.Locked)
+        assertTrue((exact as LockEvaluation.Locked).canUsePass)
+    }
+
+    @Test
+    fun p1OpenCountTrackerMergesActivityChangesOverlaysAndQuickReturns() {
+        val tracker = com.lockout.app.domain.OpenCountTracker(mergeWindowMs = 3_000L)
+
+        // Open AndCode, switch activities inside it, show keyboard overlay -> still 1 open
+        tracker.onAppResumed("com.yugahashimoto.andcode", 1_000L, isTransientOverlay = false)
+        tracker.onAppResumed("com.yugahashimoto.andcode", 2_000L, isTransientOverlay = false)
+        tracker.onAppResumed("com.samsung.android.honeyboard", 3_000L, isTransientOverlay = true)
+        tracker.onAppResumed("com.yugahashimoto.andcode", 3_500L, isTransientOverlay = false)
+        assertEquals(1, tracker.counts["com.yugahashimoto.andcode"])
+
+        // Brief switch to another app and back within 2s -> merges return
+        tracker.onAppLeft("com.yugahashimoto.andcode", 5_000L)
+        tracker.onAppResumed("com.android.chrome", 5_100L, isTransientOverlay = false)
+        tracker.onAppResumed("com.yugahashimoto.andcode", 6_500L, isTransientOverlay = false)
+        assertEquals(1, tracker.counts["com.yugahashimoto.andcode"])
+        assertEquals(1, tracker.counts["com.android.chrome"])
+
+        // Leave for >3s -> counts as a fresh open (2)
+        tracker.onAppLeft("com.yugahashimoto.andcode", 10_000L)
+        tracker.onExcludedHomeOrLockOut(10_000L)
+        tracker.onAppResumed("com.yugahashimoto.andcode", 14_000L, isTransientOverlay = false)
+        assertEquals(2, tracker.counts["com.yugahashimoto.andcode"])
+
+        // Screen off resets session -> next resume counts as open (3)
+        tracker.onScreenOff(20_000L)
+        tracker.onAppResumed("com.yugahashimoto.andcode", 21_000L, isTransientOverlay = false)
+        assertEquals(3, tracker.counts["com.yugahashimoto.andcode"])
     }
 }

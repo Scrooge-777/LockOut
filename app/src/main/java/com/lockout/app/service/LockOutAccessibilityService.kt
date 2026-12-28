@@ -67,9 +67,8 @@ class LockOutAccessibilityService : AccessibilityService() {
         }
 
         scope.launch {
-            // 2. Instant lock ONLY on app switch/reopen (keeps 30s mid-session countdown intact)
+            // 2. Instant lock on window state change for any locked app (removes pkg == previousPkg blind spot)
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                pkg != previousPkg &&
                 pkg != packageName &&
                 pkg != "com.android.systemui" &&
                 !NeverLockAllowlist.isNeverLock(this@LockOutAccessibilityService, pkg)

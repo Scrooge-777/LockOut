@@ -2,6 +2,15 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v2.1.0] — 2026-12-28 (Full Fix Spec P0 + P1 + P2 Complete · 3.0 MB)
+### Fixed / Added
+- **P0 (`B01–B03`):** `EffectiveLimitResolver` single source of truth incl. group limits across all screens & widget; early 30s warning starting 30s *before* limit with 1s checks and zero extra grace; full engine + UI loosening enforcement across daily/open/session/cooldown/bedtime/domains/Auto Reduce/group member removal.
+- **P1 (`B04–B07`, `L01–L02`, `L04–L05`, Limit Sheet, Animations):** Exact bar-aligned hourly labels; stale 7-day graph race cleared; `OpenCountTracker` (3s merge + ignores transient overlays/in-app activity switches); layered Back navigation; stacked `Step per reduction` chips; `"paused"`/`"not in use"` inside `172dp` ring; generous nav padding; pinned header + footer Save bar; `CompactLimitEditor` with long-press repeat; single-row presets; collapsible Auto Reduce summary; Save dirty-check + discard confirm; 1s ticker paused on `ON_STOP`.
+- **P2 (`L03`, `L06`, Home/Stats/Edit All/Manual):** Centered weekday letters; pinned app sheet header; app names/durations/`Other` in ring legend; same-time-of-day yesterday comparison; progress bars vs `Set limit` on Today; **Phone unlocks** rename + **Saved** info dialog + tap-a-bar duration readout; search/sort/usage/`Set limit` in Edit all limits; **Settings > User manual** with all 9 required topics always readable.
+- **Verified:** **24/24** unit tests passing, `lintVitalRelease` passed, **`3.0 MB`** R8 release APK.
+
+---
+
 ## [v2.0.0] — 2026-12-28 (Pixel-Exact v2.0 Design Overhaul · 2.9 MB!)
 ### Changed
 - **Unified v2.0 palette & surfaces (`Theme.kt`, `QuietComponents.kt`):** deep AMOLED obsidian (`#07080F`), slate cards (`#121423`) with `1dp` hairline borders (`#23263E`), electric lime (`#C6FF3D`), indigo (`#7A6BFF`), amber (`#FFB84D`), coral (`#FF5C72`), cyan (`#3DD6F5`).
