@@ -37,11 +37,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.domain.AppUsageSnapshot
 import com.lockout.app.domain.LiveTimerMath
+import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.domain.PermissionChecklistState
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
@@ -85,6 +88,7 @@ fun TodayScreen(
     onFixPermissions: () -> Unit,
     bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val apps = summary?.apps.orEmpty()
     val usageByPkg = apps.associateBy { it.packageName }
@@ -233,14 +237,15 @@ fun TodayScreen(
                     ) {
                         QuietRingChart(
                             segments = ringSegments,
-                            modifier = Modifier.size(144.dp),
-                            strokeWidth = 18.dp
+                            modifier = Modifier.size(152.dp),
+                            strokeWidth = 16.dp
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = formatQuietDuration(summary?.totalForegroundMillis ?: 0L),
-                                    fontSize = 26.sp,
+                                    fontSize = 23.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
@@ -347,8 +352,12 @@ fun TodayScreen(
                     Text(text = "Most used", style = MaterialTheme.typography.titleLarge)
                 }
                 items(top5, key = { "top_${it.packageName}" }) { app ->
+                    val isNeverLock = remember(app.packageName) {
+                        NeverLockAllowlist.isNeverLock(context, app.packageName)
+                    }
                     MostUsedAppRow(
                         app = app,
+                        isNeverLock = isNeverLock,
                         onInspect = { onInspectApp(app.packageName, app.appLabel) }
                     )
                 }
@@ -460,6 +469,7 @@ private fun ElectricLimitedAppCard(
 @Composable
 private fun MostUsedAppRow(
     app: AppUsageSnapshot,
+    isNeverLock: Boolean,
     onInspect: () -> Unit
 ) {
     Row(
@@ -467,7 +477,7 @@ private fun MostUsedAppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onInspect)
+            .then(if (isNeverLock) Modifier else Modifier.clickable(onClick = onInspect))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -486,11 +496,19 @@ private fun MostUsedAppRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        TextButton(
-            onClick = onInspect,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) {
-            Text("Set limit", style = MaterialTheme.typography.labelMedium)
+        if (isNeverLock) {
+            Text(
+                text = "Always allowed",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            TextButton(
+                onClick = onInspect,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Set limit", style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.ui.components.AutoReduceSection
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -44,12 +45,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -119,12 +121,13 @@ fun LimitsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var showSystemApps by remember { mutableStateOf(false) }
-    var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+    var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
+    var isLoadingApps by remember { mutableStateOf(cachedInstalledApps == null) }
 
     // Multi-select state
     var selectedPackages by remember { mutableStateOf(setOf<String>()) }
@@ -140,7 +143,10 @@ fun LimitsScreen(
     var showPendingViewer by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        installedApps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
+        val loaded = withContext(Dispatchers.IO) { loadInstalledApps(context) }
+        cachedInstalledApps = loaded
+        installedApps = loaded
+        isLoadingApps = false
     }
 
     val rulesMap = rules.associateBy { it.packageName }
@@ -163,9 +169,9 @@ fun LimitsScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background
                 ),
@@ -297,6 +303,19 @@ fun LimitsScreen(
                         ) {
                             Text("Show system apps", style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
+                        }
+                    }
+
+                    if (isLoadingApps && installedApps.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
 
@@ -780,6 +799,9 @@ private fun buildRuleCaption(rule: AppRuleEntity?, usedMs: Long): String {
     }
     return if (parts.isEmpty()) "No limit" else parts.joinToString(" · ")
 }
+
+@Volatile
+private var cachedInstalledApps: List<InstalledAppItem>? = null
 
 private fun loadInstalledApps(context: Context): List<InstalledAppItem> {
     val pm = context.packageManager

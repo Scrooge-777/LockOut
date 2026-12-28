@@ -2,6 +2,16 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v1.0.1] — 2026-12-28 (Live-Test Bug Fixes)
+### Fixed (found during live Samsung on-device testing)
+- **Today `"Most used"`:** never-lock apps like `Call` no longer show a **Set limit** button — they display **Always allowed** instead (`TodayScreen.kt`).
+- **Today ring spacing:** bumped ring to `152dp` / `16dp` stroke and hero time to `23sp` single-line so `3h 34m` breathes cleanly inside the ring.
+- **Theme accent consistency:** `secondary`, `secondaryContainer`, and `onSecondaryContainer` now follow the selected accent swatch in dark mode instead of hardcoding Violet + Lime (`Theme.kt`).
+- **Limits instant load:** cached installed apps across tab switches with a first-load spinner — eliminates the blank-screen flash when switching to **Limits** (`LimitsScreen.kt`).
+- **Compact top bars:** switched **Limits** and **Stats** from `LargeTopAppBar` to compact `TopAppBar` to match **Today** and cut wasted header height.
+
+---
+
 ## [v1.0.0] — 2026-12-28 (Clean Release · 2.9 MB!)
 ### Changed / Removed
 - **Replaced `material-icons-extended`** with `material-icons-core` + 11 tiny inline vectors (`LockOutIcons.kt`).

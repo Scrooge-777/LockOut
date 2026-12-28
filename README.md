@@ -11,8 +11,8 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-2.9%20MB-7CE7B2?style=for-the-badge&labelColor=15172A)](../../releases/tag/v1.0.0)
+[![Version](https://img.shields.io/badge/version-v1.0.1-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-3.0%20MB-7CE7B2?style=for-the-badge&labelColor=15172A)](../../releases/tag/v1.0.1)
 [![Tests](https://img.shields.io/badge/unit%20tests-20%2F20%20passing-7CE7B2?style=for-the-badge&labelColor=15172A)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v1.0.1`](../../releases/tag/v1.0.1) | **Live-Test Bug Fixes** | Always-allowed Phone row on Today, ring breathing room, consistent accent roles, cached Limits list + spinner, compact top bars, **20/20** tests |
 | [`v1.0.0`](../../releases/tag/v1.0.0) | **Clean R8 Release (2.9 MB!)** | Removed dead code & TEMP button, replaced `material-icons-extended` with 11 inline vectors, R8 + `isShrinkResources`, **95% smaller APK**, **20/20** tests |
 | [`v0.5.0`](../../releases/tag/v0.5.0) | **Phase 3: Settings & Help Manual** | Categorized Settings cards (7 sections), one-line descriptions, searchable offline Help manual, **21/21** tests |
 | [`v0.4.0`](../../releases/tag/v0.4.0) | **Phase 2: Live Timers + Security** | Ticking `HH:MM:SS` timers, draining ring, debug timer + Stop, `FLAG_SECURE` + Back-proof lock screen, hardened `TamperGuardMatcher`, TEMP remove option, CI & docs, **20/20** tests |
