@@ -1,7 +1,9 @@
 package com.lockout.app
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -38,12 +40,14 @@ import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.LimitHistoryEntity
 import com.lockout.app.domain.BackupManager
 import com.lockout.app.domain.DailyBarPoint
+import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.PermissionChecker
 import com.lockout.app.domain.RuleChangeDecision
 import com.lockout.app.domain.SettingsDayPolicy
 import com.lockout.app.domain.StatsCalculator
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
+import com.lockout.app.service.LockOutAccessibilityService
 import com.lockout.app.service.MonitorForegroundService
 import com.lockout.app.ui.components.AppDetailAndLimitSheet
 import com.lockout.app.ui.limits.EditAllLimitsScreen
@@ -104,12 +108,15 @@ class MainActivity : ComponentActivity() {
                 var statsOverview by remember { mutableStateOf<StatsOverview?>(null) }
                 var hourlyUsageToday by remember { mutableStateOf<List<Long>>(emptyList()) }
                 var debugUnlocked by remember { mutableStateOf(app.engine.isDebugUnlockedNow()) }
+                var debugUnlockRemainingMs by remember { mutableStateOf(app.engine.debugUnlockRemainingMillis()) }
+                var usageCapturedElapsedMs by remember { mutableStateOf(0L) }
+                var nowElapsedMs by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+                var nowEpochMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                var activeForegroundPkg by remember { mutableStateOf(LockOutAccessibilityService.currentForegroundPackage) }
 
                 var bedtimeEnabled by remember { mutableStateOf(app.prefs.bedtimeEnabled) }
                 var bedtimeStart by remember { mutableIntStateOf(app.prefs.bedtimeStartMinute) }
                 var bedtimeEnd by remember { mutableIntStateOf(app.prefs.bedtimeEndMinute) }
-                var autoLimitsEnabled by remember { mutableStateOf(app.prefs.autoLimitsEnabled) }
-                var autoLimitCut by remember { mutableIntStateOf(app.prefs.autoLimitCutPercent) }
                 var pauseBeforeOpen by remember { mutableStateOf(app.prefs.pauseBeforeOpenEnabled) }
                 var pauseDurationSec by remember { mutableIntStateOf(app.prefs.pauseDurationSeconds) }
                 var askWhy by remember { mutableStateOf(app.prefs.askWhyEnabled) }
@@ -118,13 +125,32 @@ class MainActivity : ComponentActivity() {
                 val rules by app.database.appRuleDao().observeAll().collectAsState(initial = emptyList())
                 val groups by app.database.appGroupDao().observeGroups().collectAsState(initial = emptyList())
                 val groupMembers by app.database.appGroupDao().observeAllMembers().collectAsState(initial = emptyList())
+                val pendingRuleChanges by app.database.pendingChangeDao().observeRuleChanges().collectAsState(initial = emptyList())
+                val pendingGroupChanges by app.database.pendingChangeDao().observeGroupChanges().collectAsState(initial = emptyList())
+
+                // Phone Back closes sheet/subscreen, returns to Today from other tabs, exits only from Today
+                BackHandler(
+                    enabled = inspectedApp != null || editAllApps != null || showSettings || (!showOnboarding && selectedTab != 0)
+                ) {
+                    when {
+                        inspectedApp != null -> inspectedApp = null
+                        editAllApps != null -> editAllApps = null
+                        showSettings -> showSettings = false
+                        selectedTab != 0 -> selectedTab = 0
+                    }
+                }
 
                 fun refreshAll() {
                     permissions = PermissionChecker.inspect(this)
                     debugUnlocked = app.engine.isDebugUnlockedNow()
+                    debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
+                    nowElapsedMs = SystemClock.elapsedRealtime()
+                    nowEpochMs = System.currentTimeMillis()
+                    activeForegroundPkg = LockOutAccessibilityService.currentForegroundPackage
                     scope.launch {
                         val epochDay = app.clockGuard.currentEpochDay()
                         usageSummary = app.usageTracker.refreshTodayUsage()
+                        usageCapturedElapsedMs = SystemClock.elapsedRealtime()
                         statsOverview = StatsCalculator.computeOverview(app.database, epochDay)
                         hourlyUsageToday = app.usageTracker.getHourlyUsageToday()
                     }
@@ -187,6 +213,25 @@ class MainActivity : ComponentActivity() {
                     refreshAll()
                 }
 
+                // 1-second live ticker for HH:MM:SS timers, unlock countdowns, and debug pause timer
+                LaunchedEffect(showOnboarding) {
+                    if (showOnboarding) return@LaunchedEffect
+                    var tick = 0
+                    while (true) {
+                        delay(1000L)
+                        tick++
+                        nowElapsedMs = SystemClock.elapsedRealtime()
+                        nowEpochMs = System.currentTimeMillis()
+                        debugUnlocked = app.engine.isDebugUnlockedNow()
+                        debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
+                        activeForegroundPkg = LockOutAccessibilityService.currentForegroundPackage
+                        if (tick % 5 == 0 && (selectedTab == 0 || inspectedApp != null)) {
+                            usageSummary = app.usageTracker.refreshTodayUsage()
+                            usageCapturedElapsedMs = SystemClock.elapsedRealtime()
+                        }
+                    }
+                }
+
                 val epochDay = app.clockGuard.currentEpochDay()
                 val isSettingsDay = SettingsDayPolicy.isSettingsDay(
                     LocalDate.ofEpochDay(epochDay),
@@ -234,8 +279,6 @@ class MainActivity : ComponentActivity() {
                         bedtimeEnabled = bedtimeEnabled,
                         bedtimeStartMinute = bedtimeStart,
                         bedtimeEndMinute = bedtimeEnd,
-                        autoLimitsEnabled = autoLimitsEnabled,
-                        autoLimitCutPercent = autoLimitCut,
                         pauseBeforeOpenEnabled = pauseBeforeOpen,
                         pauseDurationSeconds = pauseDurationSec,
                         askWhyEnabled = askWhy,
@@ -243,10 +286,12 @@ class MainActivity : ComponentActivity() {
                         settingsDay = settingsDay,
                         isSettingsDay = isSettingsDay,
                         debugUnlocked = debugUnlocked,
+                        debugUnlockRemainingMillis = debugUnlockRemainingMs,
                         onToggleDebugUnlock = {
                             if (app.engine.isDebugUnlockedNow()) app.engine.clearDebugUnlockAll()
                             else app.engine.triggerDebugUnlockAll(30)
                             debugUnlocked = app.engine.isDebugUnlockedNow()
+                            debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
                         },
                         onUpdateTheme = { mode, dyn, accent ->
                             themeMode = mode
@@ -263,12 +308,6 @@ class MainActivity : ComponentActivity() {
                             app.prefs.bedtimeEnabled = en
                             app.prefs.bedtimeStartMinute = s
                             app.prefs.bedtimeEndMinute = e
-                        },
-                        onUpdateAutoLimits = { en, pct ->
-                            autoLimitsEnabled = en
-                            autoLimitCut = pct
-                            app.prefs.autoLimitsEnabled = en
-                            app.prefs.autoLimitCutPercent = pct
                         },
                         onUpdateNewOptions = { pEn, pSec, aWhy, prot ->
                             pauseBeforeOpen = pEn
@@ -332,9 +371,15 @@ class MainActivity : ComponentActivity() {
                                     permissions = permissions,
                                     protectionCheckEnabled = protectionCheck,
                                     debugUnlocked = debugUnlocked,
+                                    debugUnlockRemainingMillis = debugUnlockRemainingMs,
+                                    usageCapturedElapsedMs = usageCapturedElapsedMs,
+                                    nowElapsedMs = nowElapsedMs,
+                                    nowEpochMs = nowEpochMs,
+                                    activeForegroundPackage = activeForegroundPkg,
                                     onResumeFromDebug = {
                                         app.engine.clearDebugUnlockAll()
                                         debugUnlocked = false
+                                        debugUnlockRemainingMs = 0L
                                     },
                                     onOpenSettings = { showSettings = true },
                                     onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
@@ -347,6 +392,8 @@ class MainActivity : ComponentActivity() {
                                     rules = rules,
                                     groups = groups,
                                     groupMembers = groupMembers,
+                                    pendingRuleChanges = pendingRuleChanges,
+                                    pendingGroupChanges = pendingGroupChanges,
                                     todayApps = usageSummary?.apps.orEmpty(),
                                     settingsDay = settingsDay,
                                     isSettingsDay = isSettingsDay,
@@ -384,6 +431,14 @@ class MainActivity : ComponentActivity() {
                                                 snackbarHostState.showSnackbar("Raising group limit is only allowed on Settings day")
                                         }
                                     },
+                                    onDeleteGroup = { grp ->
+                                        when (app.engine.deleteGroupWithPolicy(grp)) {
+                                            RuleChangeDecision.QUEUE_FOR_TOMORROW ->
+                                                snackbarHostState.showSnackbar("Group \"${grp.name}\" queued to delete tomorrow")
+                                            else ->
+                                                snackbarHostState.showSnackbar("Deleting groups is only allowed on Settings day")
+                                        }
+                                    },
                                     onLoadGroupHistory = { gid ->
                                         app.database.limitHistoryDao().getHistory("GROUP", gid.toString())
                                     },
@@ -404,7 +459,15 @@ class MainActivity : ComponentActivity() {
 
                 inspectedApp?.let { target ->
                     val existing = rules.firstOrNull { it.packageName == target.packageName }
-                    val todayUsed = usageSummary?.apps?.firstOrNull { it.packageName == target.packageName }?.foregroundMillis ?: 0L
+                    val isInGroup = groupMembers.any { it.packageName == target.packageName }
+                    val baseUsed = usageSummary?.apps?.firstOrNull { it.packageName == target.packageName }?.foregroundMillis ?: 0L
+                    val isAppActive = activeForegroundPkg == target.packageName
+                    val todayUsed = LiveTimerMath.computeLiveUsedMillis(
+                        baseUsedMillis = baseUsed,
+                        baseCapturedElapsedMs = usageCapturedElapsedMs,
+                        nowElapsedMs = nowElapsedMs,
+                        isAppActiveNow = isAppActive
+                    )
                     AppDetailAndLimitSheet(
                         packageName = target.packageName,
                         appLabel = target.label,
@@ -412,14 +475,26 @@ class MainActivity : ComponentActivity() {
                         bars7Day = inspectedBars,
                         existing = existing,
                         todayEpochDay = epochDay,
+                        nowEpochMs = nowEpochMs,
+                        isAppActiveNow = isAppActive,
                         limitHistory = inspectedHistory,
                         isSettingsDay = isSettingsDay,
                         settingsDayName = settingsDayName,
+                        isInGroup = isInGroup,
                         onDismiss = { inspectedApp = null },
                         onSave = { proposed ->
                             inspectedApp = null
                             scope.launch { saveRuleWithUndo(proposed) }
-                        }
+                        },
+                        onTempRemove = if (BuildConfig.DEBUG) {
+                            {
+                                inspectedApp = null
+                                scope.launch {
+                                    app.engine.tempForceRemoveApp(target.packageName)
+                                    snackbarHostState.showSnackbar("Removed ${target.label} (TEMP)")
+                                }
+                            }
+                        } else null
                     )
                 }
             }

@@ -1,0 +1,135 @@
+<div align="center">
+
+<img src="docs/assets/banner.svg" alt="LockOut Hero Banner" width="100%" />
+
+<br />
+
+<img src="docs/assets/lockout-icon.svg" alt="LockOut Icon" width="76" />
+
+# LockOut
+
+**Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
+Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
+
+[![Version](https://img.shields.io/badge/version-v0.4.0-C8FF4D?style=for-the-badge&labelColor=15172A)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/unit%20tests-20%2F20%20passing-7CE7B2?style=for-the-badge&labelColor=15172A)](#testing--ci)
+[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
+[![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
+
+[Features](#features) · [Preview](#design-preview) · [Versions](#version-history) · [Security](#anti-bypass--security) · [Architecture](#architecture) · [Build](#build--install)
+
+</div>
+
+---
+
+## Design Preview
+
+<p align="center">
+  <img src="docs/assets/ui-preview.svg" alt="LockOut Electric Theme Design Preview" width="100%" />
+  <br />
+  <sub><em>Vector Design Preview (Electric Theme). Real Samsung phone screenshots can be dropped into <code>docs/screenshots/</code> after on-device testing.</em></sub>
+</p>
+
+---
+
+## Features
+
+| Category | What LockOut Does |
+| --- | --- |
+| **Daily & Group Limits** | Per-app daily time limits, shared group limits (Social, Video, Games), daily open limits, per-sitting limits + cooldowns, and overnight bedtime blocks |
+| **Live Timers (Phase 2)** | Ticking `HH:MM:SS` remaining & unlock countdowns on Today cards, smooth draining ring on App Sheet & Lock Screen, pauses automatically when an app isn't active |
+| **Auto Reduce** | Per-app/group gradual step-down (`1m`/`5m`/`10m` step, Daily or Weekly, configurable minimum floor, midnight single-step apply, day-before reminder, limit history graph) |
+| **Locking & Blocking** | 30s countdown overlay, full-screen `FLAG_SECURE` Back-proof lock screen, 1×15-min pass (disabled during bedtime), notification hiding, split-screen / Pop-up View / PiP detection |
+| **Website Blocking** | Reads browser address bars for Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, and DuckDuckGo with editable per-app domain lists |
+| **Anti-Bypass** | Weekly **Settings Day** (looser limits queue for tomorrow), Device Admin uninstall guard, synchronous Accessibility tamper guard, clock & timezone tamper resistance |
+| **Focus & Insights** | Pause before opening (breathing screen), Ask why tracker, 7-day charts, hourly day chart, **Time Saved** vs 7-day baseline, automatic streaks, home widget, JSON backup/restore |
+| **Offline Electric Theme** | Bundled **Space Grotesk** font, `#0A0B14` / `#15172A` / `#C8FF4D` / `#4B3BD1` palette, haptic drag dial, Material You & light/dark/system modes |
+
+> **Never blocked:** Phone, Messages, WhatsApp, payment apps, emergency calls, default launcher, and general Settings screens.
+
+---
+
+## Version History
+
+Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG.md](CHANGELOG.md).
+
+| Tag | Phase | Highlights |
+| --- | --- | --- |
+| [`v0.4.0`](../../releases/tag/v0.4.0) | **Phase 2: Live Timers + Security** | Ticking `HH:MM:SS` timers, draining ring, debug timer + Stop, `FLAG_SECURE` + Back-proof lock screen, hardened `TamperGuardMatcher`, TEMP remove option, CI & docs, **20/20** tests |
+| [`v0.3.0`](../../releases/tag/v0.3.0) | **Phase 1: Fixes & Upgrades** | Back navigation, per-app Auto Reduce, delete group + pending viewer, Time Saved & streaks, Room v4 non-destructive migrations, LRU icon cache |
+| [`v0.2.0`](../../releases/tag/v0.2.0) | **Electric UI & Icon** | Electric theme + bundled Space Grotesk, circular drag dial, padlock snap animation, Pause before opening, Ask why, adaptive/monochrome icon |
+| [`v0.1.0`](../../releases/tag/v0.1.0) | **Core Foundation** | Initial Compose app, UsageStats, Accessibility, Notification hiding, Device Admin, onboarding, Settings Day, limits, stats, widget, backup |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Jetpack Compose UI (Today · Limits · Stats · Settings)"] --> Engine["LockOutEngine"]
+    UI --> LiveMath["LiveTimerMath (HH:MM:SS · pause when idle)"]
+    Engine --> DB[("Room DB v4 (lockout.db)")]
+    Engine --> Clock["ClockTamperGuard (elapsedRealtime)"]
+    Engine --> Policy["SettingsDayPolicy & AutoReduceEngine"]
+    Monitor["MonitorForegroundService (1s loop, throttled)"] --> Engine
+    Monitor --> Overlay["CountdownOverlayController (30s)"]
+    A11y["LockOutAccessibilityService (50ms)"] --> Tamper["TamperGuardMatcher (sync BACK+HOME)"]
+    A11y --> Engine
+    A11y --> Browser["Browser URL Bar Blocking (7 browsers)"]
+    Notif["LockOutNotificationListenerService"] --> Engine
+    Monitor --> Lock["LockScreenActivity (FLAG_SECURE · Back blocked)"]
+    A11y --> Lock
+```
+
+---
+
+## Anti-Bypass & Security
+
+See [SECURITY.md](SECURITY.md) for the full threat model and honest Android/Samsung OS limits.
+
+- **Blocked tamper screens:** Force stop, Clear data/storage, Uninstall (Samsung/Google/AOSP Package Installer), Device Admin deactivate, Accessibility turn-off, Usage/Overlay/Notification revoke, Archive app, and Samsung Device Care deep-sleep.
+- **Word-boundary fix:** `"unrestricted"` battery mode is allowed while standalone `"restricted"` is blocked.
+- **Unclosable without Device Owner / root:** Safe Mode, ADB `force-stop`/`uninstall`, factory reset, Samsung Secure Folder (Knox user `150+`), and Dual Messenger (user `95`).
+- **Debug isolation:** `Unlock Everything (30m)` and `Remove app now (TEMP)` are strictly gated behind `BuildConfig.DEBUG`.
+
+---
+
+## Tech Stack
+
+- **Language & UI:** Kotlin, Jetpack Compose, Material 3, Space Grotesk (offline `.ttf`)
+- **Persistence:** Room v4 (non-destructive migrations `1→2→3→4`), SharedPreferences (`AppPrefs`)
+- **Android APIs:** `UsageStatsManager`, `AccessibilityService`, `NotificationListenerService`, `DeviceAdminReceiver`, `WorkManager`, `AppWidgetProvider`, `SYSTEM_ALERT_WINDOW`
+- **Targets:** `minSdk = 29` (Android 10) · `compileSdk = 35` · `targetSdk = 35`
+
+---
+
+## Build & Install
+
+Requires **JDK 17**, **Android SDK 35**, and **Gradle 8.9** (or Android Studio). Create a `local.properties` file pointing to your SDK:
+
+```properties
+sdk.dir=/path/to/android-sdk
+```
+
+Run tests and build the debug APK:
+
+```bash
+gradle testDebugUnitTest assembleDebug --no-daemon
+```
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk` (also attached on [GitHub Releases](../../releases)).
+
+---
+
+## Testing & CI
+
+- **Unit tests:** `20/20` passing in [LockOutUnitTests.kt](app/src/test/java/com/lockout/app/LockOutUnitTests.kt) (limits, bedtime, passes, reboot elapsed guard, Settings Day, clock tamper, domains, Auto Reduce, Time Saved/streaks, `TamperGuardMatcher`, `LiveTimerMath`).
+- **CI:** [.github/workflows/android-ci.yml](.github/workflows/android-ci.yml) runs tests and builds the debug APK on every push and `v*` tag.
+- **On-device testing:** Sideloaded manually via Samsung My Files (not auto-tested via ADB).
+
+---
+
+## Roadmap & Cleanup
+
+- **Phase 3 (`v0.5.0`):** Settings categories (Look, Limits, Focus, Bedtime, Backup, Permissions, Help), one-line descriptions, searchable offline Help manual.
+- **Final Release (`v1.0.0`):** Execute [CLEANUP_LIST.md](CLEANUP_LIST.md) (remove dead global Auto limits code, TEMP button, replace `material-icons-extended` where only **17 icons** are used), enable R8 resource shrinking, add real phone screenshots.

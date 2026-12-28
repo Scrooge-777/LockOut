@@ -3,6 +3,7 @@ package com.lockout.app.ui.lock
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -43,8 +44,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockout.app.LockOutApp
+import com.lockout.app.domain.LiveTimerMath
+import com.lockout.app.service.LockOutAccessibilityService
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.ClosingLockAnimation
+import com.lockout.app.ui.components.DrainingTimerRing
 import com.lockout.app.ui.components.RollingTimeText
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.theme.ElectricBg
@@ -57,16 +61,25 @@ import kotlinx.coroutines.launch
 class LockScreenActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Prevent screenshots & hide content preview in Recents
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         enableEdgeToEdge()
 
+        // Keep the lock screen locked on Back press instead of closing/exposing the locked app
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                goHome()
+                // Intentionally keep locked screen visible; user can tap "Close app" to go Home
             }
         })
 
         val app = application as LockOutApp
         val lockedPkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
+        if (lockedPkg.isNotBlank()) {
+            LockOutAccessibilityService.onLockScreenShown(lockedPkg)
+        }
         val appLabel = intent.getStringExtra(EXTRA_APP_LABEL).orEmpty().ifBlank { lockedPkg }
         val unlockInfo = intent.getStringExtra(EXTRA_UNLOCK_INFO).orEmpty()
         val todayUsageMs = intent.getLongExtra(EXTRA_USAGE_MS, 0L)
@@ -81,11 +94,19 @@ class LockScreenActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 var passUsed by remember { mutableStateOf(false) }
                 var liveCountdownText by remember { mutableStateOf(unlockInfo) }
+                var ringProgress by remember { mutableStateOf(1f) }
 
                 LaunchedEffect(unlockInfo) {
+                    val zone = ZoneId.systemDefault()
                     while (true) {
-                        val computed = computeLiveUnlockCountdown(unlockInfo)
-                        liveCountdownText = computed ?: unlockInfo
+                        val nowMs = System.currentTimeMillis()
+                        val targetMs = LiveTimerMath.resolveUnlockTargetMillis(unlockInfo, nowMs, zone)
+                        liveCountdownText = if (targetMs != null) {
+                            LiveTimerMath.formatHms((targetMs - nowMs).coerceAtLeast(0L))
+                        } else {
+                            unlockInfo
+                        }
+                        ringProgress = LiveTimerMath.unlockCountdownProgress(unlockInfo, nowMs, zone) ?: 0f
                         delay(1000L)
                     }
                 }
@@ -105,11 +126,17 @@ class LockScreenActivity : ComponentActivity() {
                     ) {
                         AppIconImage(packageName = lockedPkg, contentDescription = appLabel, size = 44.dp)
                         Spacer(Modifier.height(16.dp))
-                        ClosingLockAnimation(
-                            modifier = Modifier.size(136.dp),
-                            lockColor = ElectricLime,
-                            cutoutColor = ElectricLockViolet
-                        )
+                        DrainingTimerRing(
+                            progress = ringProgress,
+                            modifier = Modifier.size(164.dp),
+                            strokeWidth = 10.dp
+                        ) {
+                            ClosingLockAnimation(
+                                modifier = Modifier.size(128.dp),
+                                lockColor = ElectricLime,
+                                cutoutColor = ElectricLockViolet
+                            )
+                        }
                         Spacer(Modifier.height(16.dp))
                         Text(
                             text = "Locked",
@@ -174,6 +201,14 @@ class LockScreenActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val lockedPkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
+        if (lockedPkg.isNotBlank()) {
+            LockOutAccessibilityService.onLockScreenShown(lockedPkg)
+        }
+    }
+
     private fun goHome() {
         val home = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -181,34 +216,6 @@ class LockScreenActivity : ComponentActivity() {
         }
         startActivity(home)
         finish()
-    }
-
-    private fun computeLiveUnlockCountdown(rawInfo: String): String? {
-        val now = System.currentTimeMillis()
-        val zone = ZoneId.systemDefault()
-        val targetMs: Long = when {
-            rawInfo.contains("midnight", ignoreCase = true) -> {
-                LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            }
-            rawInfo.startsWith("Unlocks at ") -> {
-                val hhmm = rawInfo.removePrefix("Unlocks at ").trim()
-                val parts = hhmm.split(":")
-                if (parts.size != 2) return null
-                val h = parts[0].toIntOrNull() ?: return null
-                val m = parts[1].toIntOrNull() ?: return null
-                var target = LocalDate.now(zone).atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
-                if (target <= now) {
-                    target = LocalDate.now(zone).plusDays(1).atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
-                }
-                target
-            }
-            else -> return null
-        }
-        val diffSec = ((targetMs - now) / 1000L).coerceAtLeast(0L)
-        val hours = diffSec / 3600L
-        val mins = (diffSec % 3600L) / 60L
-        val secs = diffSec % 60L
-        return String.format("%02d:%02d:%02d", hours, mins, secs)
     }
 
     companion object {

@@ -1,5 +1,8 @@
 package com.lockout.app.ui.today
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.domain.AppUsageSnapshot
+import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.PermissionChecklistState
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
@@ -56,6 +61,7 @@ import com.lockout.app.ui.theme.ElectricAmber
 import com.lockout.app.ui.theme.ElectricLime
 import com.lockout.app.ui.theme.ElectricLocked
 import com.lockout.app.ui.theme.QuietRingPalette
+import java.time.ZoneId
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +73,11 @@ fun TodayScreen(
     permissions: PermissionChecklistState,
     protectionCheckEnabled: Boolean,
     debugUnlocked: Boolean = false,
+    debugUnlockRemainingMillis: Long = 0L,
+    usageCapturedElapsedMs: Long = 0L,
+    nowElapsedMs: Long = 0L,
+    nowEpochMs: Long = System.currentTimeMillis(),
+    activeForegroundPackage: String? = null,
     onResumeFromDebug: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onInspectApp: (String, String) -> Unit,
@@ -152,11 +163,15 @@ fun TodayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "DEBUG: Locks are paused",
+                            text = if (debugUnlockRemainingMillis > 0L) {
+                                "DEBUG: Locks paused · ${LiveTimerMath.formatMmSs(debugUnlockRemainingMillis)}"
+                            } else {
+                                "DEBUG: Locks are paused"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = ElectricAmber
                         )
-                        TextButton(onClick = onResumeFromDebug) { Text("Resume") }
+                        TextButton(onClick = onResumeFromDebug) { Text("Stop") }
                     }
                 }
             }
@@ -278,15 +293,27 @@ fun TodayScreen(
                     Text(text = "Limited apps", style = MaterialTheme.typography.titleLarge)
                 }
                 items(activeRules, key = { "limit_${it.packageName}" }) { rule ->
-                    val usedMs = usageByPkg[rule.packageName]?.foregroundMillis ?: 0L
+                    val baseUsedMs = usageByPkg[rule.packageName]?.foregroundMillis ?: 0L
+                    val isAppActive = activeForegroundPackage == rule.packageName
+                    val usedMs = LiveTimerMath.computeLiveUsedMillis(
+                        baseUsedMillis = baseUsedMs,
+                        baseCapturedElapsedMs = usageCapturedElapsedMs,
+                        nowElapsedMs = nowElapsedMs,
+                        isAppActiveNow = isAppActive
+                    )
                     val limitMs = (rule.dailyLimitMinutes ?: 0) * 60_000L
                     val leftMs = (limitMs - usedMs).coerceAtLeast(0L)
+                    val unlockInMs = if (leftMs <= 0L) {
+                        LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault())
+                    } else 0L
                     ElectricLimitedAppCard(
                         packageName = rule.packageName,
                         appLabel = rule.appLabel,
                         usedMillis = usedMs,
                         limitMillis = limitMs,
                         leftMillis = leftMs,
+                        unlockInMillis = unlockInMs,
+                        isActiveNow = isAppActive,
                         onClick = { onInspectApp(rule.packageName, rule.appLabel) }
                     )
                 }
@@ -367,15 +394,26 @@ private fun ElectricLimitedAppCard(
     usedMillis: Long,
     limitMillis: Long,
     leftMillis: Long,
+    unlockInMillis: Long,
+    isActiveNow: Boolean,
     onClick: () -> Unit
 ) {
-    val progress = if (limitMillis > 0L) (usedMillis.toFloat() / limitMillis.toFloat()).coerceIn(0f, 1f) else 0f
+    val targetProgress = if (limitMillis > 0L) (usedMillis.toFloat() / limitMillis.toFloat()).coerceIn(0f, 1f) else 0f
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        label = "liveBarProgress"
+    )
     val barColor = when {
         leftMillis <= 0L -> ElectricLocked
         leftMillis < 5 * 60_000L -> ElectricAmber
         else -> ElectricLime
     }
-    val statusText = if (leftMillis <= 0L) "Locked" else "${formatQuietDuration(leftMillis)} left"
+    val statusText = when {
+        leftMillis <= 0L -> "Unlocks in ${LiveTimerMath.formatHms(unlockInMillis)}"
+        isActiveNow -> "${LiveTimerMath.formatHms(leftMillis)} left · live"
+        else -> "${LiveTimerMath.formatHms(leftMillis)} left"
+    }
 
     Column(
         modifier = Modifier

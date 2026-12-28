@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -48,12 +49,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.lockout.app.BuildConfig
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.LimitHistoryEntity
 import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.domain.DailyBarPoint
+import com.lockout.app.domain.LiveTimerMath
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -66,11 +70,15 @@ fun AppDetailAndLimitSheet(
     bars7Day: List<DailyBarPoint>,
     existing: AppRuleEntity?,
     todayEpochDay: Long = 0L,
+    nowEpochMs: Long = System.currentTimeMillis(),
+    isAppActiveNow: Boolean = false,
     limitHistory: List<LimitHistoryEntity> = emptyList(),
     isSettingsDay: Boolean = true,
     settingsDayName: String = "Sunday",
+    isInGroup: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (AppRuleEntity) -> Unit
+    onSave: (AppRuleEntity) -> Unit,
+    onTempRemove: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
@@ -132,7 +140,7 @@ fun AppDetailAndLimitSheet(
                             val lim = selectedDailyMin ?: existing?.dailyLimitMinutes
                             if (lim != null) {
                                 val leftMs = (lim * 60_000L - todayUsageMillis).coerceAtLeast(0L)
-                                append(if (leftMs <= 0L) " · Locked" else " · Left: ${formatQuietDuration(leftMs)}")
+                                append(if (leftMs <= 0L) " · Locked" else " · Left: ${LiveTimerMath.formatHms(leftMs)}")
                             }
                             if (autoReduceConfig.enabled) {
                                 append(" · Auto -${autoReduceConfig.stepMinutes}m ${autoReduceConfig.frequency.label.lowercase()}")
@@ -143,6 +151,53 @@ fun AppDetailAndLimitSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                // Live countdown ring matching real usage (pauses when app isn't active)
+                val activeLimitMin = selectedDailyMin ?: existing?.dailyLimitMinutes
+                if (activeLimitMin != null && activeLimitMin > 0) {
+                    val limitMs = activeLimitMin * 60_000L
+                    val leftMs = (limitMs - todayUsageMillis).coerceAtLeast(0L)
+                    val isLocked = leftMs <= 0L
+                    val ringProgress = if (isLocked) {
+                        val unlockMs = LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault())
+                        (unlockMs.toFloat() / (24f * 3_600_000f)).coerceIn(0f, 1f)
+                    } else {
+                        (leftMs.toFloat() / limitMs.toFloat()).coerceIn(0f, 1f)
+                    }
+                    val ringLabel = if (isLocked) {
+                        LiveTimerMath.formatHms(LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault()))
+                    } else {
+                        LiveTimerMath.formatHms(leftMs)
+                    }
+                    val subLabel = when {
+                        isLocked -> "unlocks in"
+                        isAppActiveNow -> "left · live"
+                        else -> "paused · not in use"
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DrainingTimerRing(
+                            progress = ringProgress,
+                            modifier = Modifier.size(136.dp),
+                            strokeWidth = 12.dp
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = ringLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = subLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -373,6 +428,20 @@ fun AppDetailAndLimitSheet(
                         Text(
                             if (isSettingsDay) "Remove limit (applies tomorrow)"
                             else "Remove limit (opens $settingsDayName)"
+                        )
+                    }
+                }
+
+                // TEMPORARY (debug builds only): remove app immediately during testing.
+                // Tracked in CLEANUP_LIST.md to remove after final build.
+                if (BuildConfig.DEBUG && onTempRemove != null && (existing?.isEnabled == true || isInGroup)) {
+                    androidx.compose.material3.TextButton(
+                        onClick = onTempRemove,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Remove app now (TEMP)",
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }

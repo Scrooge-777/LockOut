@@ -12,6 +12,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.lockout.app.data.db.LimitHistoryEntity
+import com.lockout.app.data.db.PendingGroupChangeEntity
+import com.lockout.app.data.db.PendingRuleChangeEntity
 import com.lockout.app.domain.AutoReduceConfig
 import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.ui.components.AutoReduceSection
@@ -100,6 +102,8 @@ fun LimitsScreen(
     rules: List<AppRuleEntity>,
     groups: List<AppGroupEntity>,
     groupMembers: List<AppGroupMemberCrossRef>,
+    pendingRuleChanges: List<PendingRuleChangeEntity>,
+    pendingGroupChanges: List<PendingGroupChangeEntity>,
     todayApps: List<AppUsageSnapshot>,
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
@@ -109,6 +113,7 @@ fun LimitsScreen(
     onOpenEditAll: (List<InstalledAppItem>) -> Unit,
     onBulkSetLimit: suspend (List<InstalledAppItem>, Int) -> Unit,
     onSaveGroup: suspend (AppGroupEntity, List<String>) -> Unit,
+    onDeleteGroup: suspend (AppGroupEntity) -> Unit,
     onLoadGroupHistory: suspend (Long) -> List<LimitHistoryEntity>,
     bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -132,6 +137,7 @@ fun LimitsScreen(
     var prefilledGroupLimit by remember { mutableStateOf("45") }
     var prefilledGroupPackages by remember { mutableStateOf<List<String>>(emptyList()) }
     var showSettingsDayDetails by remember { mutableStateOf(false) }
+    var showPendingViewer by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         installedApps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
@@ -222,10 +228,13 @@ fun LimitsScreen(
                     AssistChip(
                         onClick = { showSettingsDayDetails = true },
                         label = {
-                            val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                            val dayName = settingsDay.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                            val pendingCount = pendingRuleChanges.size + pendingGroupChanges.size
                             Text(
-                                text = if (isSettingsDay) "Settings day today ($dayName)"
-                                else "Locked until $dayName",
+                                text = buildString {
+                                    append(if (isSettingsDay) "Settings day ($dayName)" else "Locked until $dayName")
+                                    if (pendingCount > 0) append(" · $pendingCount pending")
+                                },
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -492,17 +501,68 @@ fun LimitsScreen(
 
     if (showSettingsDayDetails) {
         val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        val pendingCount = pendingRuleChanges.size + pendingGroupChanges.size
         AlertDialog(
             onDismissRequest = { showSettingsDayDetails = false },
             title = { Text("Settings day: $dayName") },
             text = {
                 Text(
-                    if (isSettingsDay) "Today is your Settings day. You can loosen or remove limits, and those changes will take effect tomorrow."
-                    else "Adding or tightening limits is allowed anytime. Loosening or removing limits is locked until $dayName."
+                    buildString {
+                        append(
+                            if (isSettingsDay) "Today is your Settings day. You can loosen or remove limits, and those changes will take effect tomorrow."
+                            else "Adding or tightening limits is allowed anytime. Loosening or removing limits is locked until $dayName."
+                        )
+                        if (pendingCount > 0) {
+                            append("\n\n$pendingCount queued change${if (pendingCount == 1) "" else "s"} waiting for tomorrow.")
+                        }
+                    }
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showSettingsDayDetails = false }) { Text("OK") }
+                if (pendingCount > 0) {
+                    TextButton(onClick = {
+                        showSettingsDayDetails = false
+                        showPendingViewer = true
+                    }) { Text("View pending") }
+                } else {
+                    TextButton(onClick = { showSettingsDayDetails = false }) { Text("OK") }
+                }
+            },
+            dismissButton = {
+                if (pendingCount > 0) {
+                    TextButton(onClick = { showSettingsDayDetails = false }) { Text("Close") }
+                }
+            }
+        )
+    }
+
+    if (showPendingViewer) {
+        val groupsById = groups.associateBy { it.groupId }
+        val dateFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        AlertDialog(
+            onDismissRequest = { showPendingViewer = false },
+            title = { Text("Pending changes") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pendingRuleChanges.isEmpty() && pendingGroupChanges.isEmpty()) {
+                        Text("No pending changes queued.")
+                    }
+                    pendingRuleChanges.forEach { pc ->
+                        val label = rulesMap[pc.packageName]?.appLabel ?: pc.packageName
+                        val whenStr = java.time.LocalDate.ofEpochDay(pc.effectiveEpochDay).format(dateFmt)
+                        val detail = if (!pc.newIsEnabled) "Remove limit" else "New limit: ${pc.newDailyLimitMinutes ?: "Off"}m"
+                        Text("$label — $detail ($whenStr)", style = MaterialTheme.typography.bodySmall)
+                    }
+                    pendingGroupChanges.forEach { pg ->
+                        val label = groupsById[pg.groupId]?.name ?: "Group #${pg.groupId}"
+                        val whenStr = java.time.LocalDate.ofEpochDay(pg.effectiveEpochDay).format(dateFmt)
+                        val detail = if (pg.deleteGroup) "Delete group" else "New limit: ${pg.newSharedDailyLimitMinutes}m"
+                        Text("$label — $detail ($whenStr)", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPendingViewer = false }) { Text("OK") }
             }
         )
     }
@@ -544,6 +604,8 @@ fun LimitsScreen(
             initialLimit = prefilledGroupLimit,
             initialSelected = prefilledGroupPackages.toSet(),
             todayEpochDay = todayEpochDay,
+            isSettingsDay = isSettingsDay,
+            settingsDayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault()),
             groupHistory = if (currentEditing != null) editingGroupHistory else emptyList(),
             installedApps = installedApps.filter { !it.isSystemApp },
             onDismiss = {
@@ -557,7 +619,15 @@ fun LimitsScreen(
                 editingGroupHistory = emptyList()
                 selectedPackages = emptySet()
                 scope.launch { onSaveGroup(savedGroup, selectedPkgs) }
-            }
+            },
+            onDelete = if (currentEditing != null) {
+                {
+                    showGroupDialog = false
+                    editingGroup = null
+                    editingGroupHistory = emptyList()
+                    scope.launch { onDeleteGroup(currentEditing) }
+                }
+            } else null
         )
     }
 }
@@ -569,10 +639,13 @@ private fun CreateGroupDialog(
     initialLimit: String,
     initialSelected: Set<String>,
     todayEpochDay: Long,
+    isSettingsDay: Boolean,
+    settingsDayName: String,
     groupHistory: List<LimitHistoryEntity>,
     installedApps: List<InstalledAppItem>,
     onDismiss: () -> Unit,
-    onCreate: (AppGroupEntity, List<String>) -> Unit
+    onCreate: (AppGroupEntity, List<String>) -> Unit,
+    onDelete: (() -> Unit)?
 ) {
     var name by remember(existingGroup, initialName) { mutableStateOf(initialName) }
     var limitMin by remember(existingGroup, initialLimit) { mutableStateOf(initialLimit) }
@@ -633,6 +706,19 @@ private fun CreateGroupDialog(
                             )
                             Text(app.label, style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                }
+                if (onDelete != null) {
+                    TextButton(
+                        onClick = onDelete,
+                        enabled = isSettingsDay,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isSettingsDay) "Delete group (applies tomorrow)"
+                            else "Delete group (opens $settingsDayName)",
+                            color = if (isSettingsDay) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

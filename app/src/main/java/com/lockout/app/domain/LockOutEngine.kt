@@ -53,6 +53,14 @@ class LockOutEngine(
         return SystemClock.elapsedRealtime() < prefs.debugUnlockAllUntilElapsedMs
     }
 
+    fun debugUnlockRemainingMillis(): Long {
+        if (!BuildConfig.DEBUG) return 0L
+        return LiveTimerMath.debugUnlockRemainingMillis(
+            untilElapsedMs = prefs.debugUnlockAllUntilElapsedMs,
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+    }
+
     fun triggerDebugUnlockAll(minutes: Int = 30) {
         if (!BuildConfig.DEBUG) return
         prefs.debugUnlockAllUntilElapsedMs = SystemClock.elapsedRealtime() + minutes * 60_000L
@@ -60,6 +68,18 @@ class LockOutEngine(
 
     fun clearDebugUnlockAll() {
         prefs.debugUnlockAllUntilElapsedMs = 0L
+    }
+
+    /**
+     * TEMPORARY (debug builds only): immediately removes an app's rule, pending change,
+     * and group memberships while keeping usage history intact. Listed in CLEANUP_LIST.md.
+     */
+    suspend fun tempForceRemoveApp(packageName: String) = withContext(Dispatchers.IO) {
+        if (!BuildConfig.DEBUG) return@withContext
+        db.appRuleDao().deleteByPackage(packageName)
+        db.pendingChangeDao().deleteRuleChange(packageName)
+        db.appGroupDao().removePackageFromAllGroups(packageName)
+        invalidateRuleCaches()
     }
 
     suspend fun onTickRolloverAndAutoLimits() = withContext(Dispatchers.IO) {
@@ -147,21 +167,15 @@ class LockOutEngine(
             db.pendingChangeDao().deleteGroupChange(pg.groupId)
         }
 
-        // 2. Phase 2: Per-app Auto Reduce (midnight/rollover only for apply; once/day for day-before notify)
+        // 2. Per-app and per-group Auto Reduce (midnight/rollover only for apply; once/day for day-before notify)
         runPerAppAndGroupAutoReduce(epochDay, isNewDayRollover)
-
-        // 3. Legacy percentage Auto Limits only for apps without per-app Auto Reduce enabled
-        if (prefs.autoLimitsEnabled && prefs.lastAutoLimitEpochDay != epochDay) {
-            runAutoLimits(epochDay)
-            prefs.lastAutoLimitEpochDay = epochDay
-        }
 
         if (isNewDayRollover) {
             prefs.lastAutoReduceRolloverEpochDay = epochDay
             invalidateRuleCaches()
         }
 
-        // 4. Reset stale session_state from previous days
+        // 3. Reset stale session_state from previous days
         for (st in db.sessionStateDao().getAll()) {
             if (st.epochDay < epochDay) {
                 db.sessionStateDao().upsert(
@@ -611,5 +625,23 @@ class LockOutEngine(
         } else {
             RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY
         }
+    }
+
+    suspend fun deleteGroupWithPolicy(group: AppGroupEntity): RuleChangeDecision = withContext(Dispatchers.IO) {
+        val epochDay = clockGuard.currentEpochDay()
+        val today = LocalDate.ofEpochDay(epochDay)
+        if (!SettingsDayPolicy.isSettingsDay(today, prefs.settingsDayOfWeek)) {
+            return@withContext RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY
+        }
+        db.pendingChangeDao().upsertGroupChange(
+            PendingGroupChangeEntity(
+                groupId = group.groupId,
+                newSharedDailyLimitMinutes = group.sharedDailyLimitMinutes,
+                newIsEnabled = false,
+                deleteGroup = true,
+                effectiveEpochDay = epochDay + 1L
+            )
+        )
+        RuleChangeDecision.QUEUE_FOR_TOMORROW
     }
 }

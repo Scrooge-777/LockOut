@@ -1,0 +1,54 @@
+# Changelog
+
+All notable versions of **LockOut** are tracked with Git tags on `main`.
+
+## [v0.4.0] — 2026-12-28 (Phase 2: Live Timers + Security Hardening)
+### Added
+- **Live timers** (`LiveTimerMath.kt`): ticking `HH:MM:SS` remaining/unlock countdowns across Today cards, App Sheet, and Lock Screen. Timers advance **only while the target app is active** and pause when not in use.
+- **Draining countdown ring** on App Detail Sheet and Lock Screen (wrapping the snapping padlock animation).
+- **Debug unlock timer** (debug builds only): live `MM:SS` countdown with **Stop** button on Today and Settings.
+- **Temporary testing option** (debug builds only): **Remove app now (TEMP)** button in the app sheet (deletes rule, pending change, and group memberships while preserving usage history). Logged in `CLEANUP_LIST.md`.
+- **Unit tests:** 20/20 passing in `LockOutUnitTests` (added `TamperGuardMatcher` and `LiveTimerMath` suites).
+- **Repository & CI:** GitHub Actions workflow (`android-ci.yml`), `SECURITY.md`, `CHANGELOG.md`, hero banner, UI design preview, and exact vector icon (`docs/assets/lockout-icon.svg`).
+
+### Security
+- **Back-proof & `FLAG_SECURE` lock screen:** Back press keeps the lock screen visible; screenshots and Recents previews are blocked.
+- **Instant Recents/Edge Panel relock:** clears cached foreground package on lock so reopening a locked app skips any accidental 30s countdown loophole.
+- **Synchronous tamper guard (`TamperGuardMatcher.kt`):** immediately fires Back + Home on dangerous Settings, Package Installer, Permission Controller, and Samsung Device Care screens (force stop, clear data/storage, uninstall, deactivate/disable, archive, sleep, permission revoke). Checks `event.text` + visible nodes; `notificationTimeout` lowered to `50ms`.
+- **Fixed `"Unrestricted"` false positive:** switched `"restricted"` match to word-boundary regex so opening LockOut's battery screen to allow Unrestricted isn't blocked.
+- **Expanded browser domain blocking:** added Edge, Opera, and DuckDuckGo alongside Chrome, Brave, Samsung Internet, and Firefox.
+
+---
+
+## [v0.3.0] — 2026-12-27 (Local commit `cad5f70` · Phase 1 Fixes & Upgrades)
+### Added / Fixed
+- Phone Back button navigation (`BackHandler`) — closes sheet/subscreen, returns to Today, exits only from Today.
+- Removed global 20% Auto limits UI/rollover; kept per-app/group **Auto Reduce** with `1m`/`5m`/`10m` step picker, Daily/Weekly schedule, minimum floor, single-step midnight apply, day-before alert, and limit history graph.
+- **Delete group** (Settings Day only, queued for tomorrow) and **Pending changes** viewer dialog.
+- Real **Time Saved** calculation vs 7-day baseline and automatic `withinLimits` streak tracking.
+- Room database v4 with non-destructive migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`).
+- `ClockTamperGuard` pinned timezone, post-reboot `DailyPassEntity` guard, `AppIconCache` (80-item LRU), throttled `MonitorForegroundService`, and full JSON backup validation.
+
+---
+
+## [v0.2.0] — 2026-12-27 (Local commit `e2728a3` · Electric UI & Icon)
+### Added / Changed
+- **Electric theme** (`#0A0B14` / `#15172A` / `#C8FF4D` / `#4B3BD1`) with bundled offline **Space Grotesk** font.
+- Circular drag dial with haptic ticks, `-5`/`+5` buttons, tap-to-type input, and quick presets.
+- Adaptive + monochrome launcher icon from `ic_launcher_foreground.xml`.
+- Pause before opening, Ask why tracker, and Protection check warning banner.
+- Draining ring, 30s pulsing countdown overlay, and violet snapping-padlock lock screen.
+
+---
+
+## [v0.1.0] — 2026-12-27 (Local commit `57aaaf8` · Core Foundation)
+### Added
+- Initial Android project (Kotlin + Jetpack Compose + Material 3 + Room).
+- Usage tracking (`UsageStatsManager`), Accessibility monitoring, Notification hiding, Device Admin receiver, Boot/Package receiver, Home screen widget.
+- Guided onboarding, Settings Day weekly lock, per-app & group limits, bedtime block, 15-minute pass, stats, and JSON backup/restore.
+
+---
+
+## Planned
+- **v0.5.0 (Phase 3):** Categorized Settings (Look, Limits, Focus, Bedtime, Backup, Permissions, Help), one-line descriptions, searchable offline Help manual.
+- **v1.0.0 (Final Release):** Remove temporary debug helpers from `CLEANUP_LIST.md`, replace `material-icons-extended` (only 17 icons used) to shrink APK drastically, enable R8 release build + resource shrinking, attach real on-phone screenshots.

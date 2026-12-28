@@ -387,4 +387,93 @@ class LockOutUnitTests {
             SettingsDayPolicy.evaluateRuleChange(existing, looser, monday, DayOfWeek.SUNDAY)
         )
     }
+
+    @Test
+    fun timeSavedAndWithinLimitsCalculationsWork() {
+        val limited = setOf("com.instagram.android", "com.google.android.youtube")
+        val baseline = mapOf(
+            "com.instagram.android" to 60 * 60_000L,
+            "com.google.android.youtube" to 40 * 60_000L
+        )
+        val actual = mapOf(
+            "com.instagram.android" to 25 * 60_000L,
+            "com.google.android.youtube" to 50 * 60_000L
+        )
+        val saved = com.lockout.app.domain.StatsCalculator.computeTimeSavedMillis(limited, actual, baseline)
+        assertEquals(35 * 60_000L, saved)
+
+        val rules = listOf(AppRuleEntity("com.instagram.android", "Instagram", dailyLimitMinutes = 30))
+        val withinOk = com.lockout.app.domain.StatsCalculator.isDayWithinLimits(
+            rules, emptyList(), emptyList(),
+            listOf(com.lockout.app.data.db.DailyUsageEntity(100L, "com.instagram.android", 25 * 60_000L, 2))
+        )
+        val exceeded = com.lockout.app.domain.StatsCalculator.isDayWithinLimits(
+            rules, emptyList(), emptyList(),
+            listOf(com.lockout.app.data.db.DailyUsageEntity(100L, "com.instagram.android", 40 * 60_000L, 5))
+        )
+        assertTrue(withinOk)
+        assertFalse(exceeded)
+    }
+
+    @Test
+    fun tamperGuardBlocksDangerousScreensAndAllowsSafeOnes() {
+        val matcher = com.lockout.app.domain.TamperGuardMatcher
+
+        // True positives: Force Stop, Clear Data/Storage, Uninstall, Device Admin, Accessibility,
+        // Usage Access, Overlay, Notification Access, Permission Controller, Device Care, Archive, Restricted
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "App info LockOut Force stop Open"))
+        assertTrue(matcher.isDangerousTamperScreen("com.samsung.android.settings", "Storage LockOut Clear data Clear cache"))
+        assertTrue(matcher.isDangerousTamperScreen("com.samsung.android.settings", "Storage com.lockout.app Clear storage"))
+        assertTrue(matcher.isDangerousTamperScreen("com.samsung.android.packageinstaller", "LockOut Do you want to uninstall this app?"))
+        assertTrue(matcher.isDangerousTamperScreen("com.google.android.packageinstaller", "Uninstall LockOut?"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "Device admin apps LockOut Uninstall Protection Deactivate"))
+        assertTrue(matcher.isDangerousTamperScreen("com.samsung.android.settings", "Accessibility LockOut App Guard Turn off"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "Usage access LockOut Allow usage tracking"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "Appear on top LockOut"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "Notification access LockOut Notification Hider"))
+        assertTrue(matcher.isDangerousTamperScreen("com.google.android.permissioncontroller", "LockOut Don't allow notifications"))
+        assertTrue(matcher.isDangerousTamperScreen("com.samsung.android.lool", "Deep sleeping apps LockOut"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "LockOut Battery usage Restricted"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "LockOut Archive app"))
+        assertTrue(matcher.isDangerousTamperScreen("com.android.settings", "LockOut Disable"))
+
+        // True negatives: normal Settings, other apps, LockOut "Unrestricted" battery screen, non-guarded apps
+        assertFalse(matcher.isDangerousTamperScreen("com.android.settings", "Wi-Fi Connections Display Battery"))
+        assertFalse(matcher.isDangerousTamperScreen("com.samsung.android.settings", "App info Instagram Force stop Uninstall Clear data"))
+        assertFalse(matcher.isDangerousTamperScreen("com.samsung.android.settings", "LockOut Battery Unrestricted"))
+        assertFalse(matcher.isDangerousTamperScreen("com.android.chrome", "How to uninstall LockOut bypass force stop"))
+        assertFalse(matcher.isDangerousTamperScreen("com.whatsapp", "Don't uninstall LockOut"))
+        assertFalse(matcher.isDangerousTamperScreen("com.android.settings", ""))
+    }
+
+    @Test
+    fun liveTimerMathFormatsTicksOnlyWhenActiveAndHandlesMidnight() {
+        val math = com.lockout.app.domain.LiveTimerMath
+
+        assertEquals("01:02:03", math.formatHms((3600 + 120 + 3) * 1000L))
+        assertEquals("00:00:00", math.formatHms(-5000L))
+        assertEquals("29:59", math.formatMmSs((29 * 60 + 59) * 1000L))
+
+        // Pauses when app is not active
+        assertEquals(120_000L, math.computeLiveUsedMillis(120_000L, 10_000L, 25_000L, isAppActiveNow = false))
+        // Ticks only by elapsed delta when active
+        assertEquals(135_000L, math.computeLiveUsedMillis(120_000L, 10_000L, 25_000L, isAppActiveNow = true))
+
+        // Debug unlock remaining
+        assertEquals(60_000L, math.debugUnlockRemainingMillis(100_000L, 40_000L))
+        assertEquals(0L, math.debugUnlockRemainingMillis(30_000L, 40_000L))
+
+        // Midnight countdown (23:55:00 UTC -> 5 min left)
+        val almostMidnight = LocalDate.of(2026, 12, 28)
+            .atTime(23, 55, 0)
+            .atZone(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        assertEquals(5 * 60_000L, math.remainingUntilMidnightMillis(almostMidnight, ZoneOffset.UTC))
+
+        // Bedtime target wraps to next day if earlier than now
+        val target = math.resolveUnlockTargetMillis("Unlocks at 07:00", almostMidnight, ZoneOffset.UTC)
+        assertNotNull(target)
+        assertEquals(7 * 3600_000L + 5 * 60_000L, target!! - almostMidnight)
+    }
 }

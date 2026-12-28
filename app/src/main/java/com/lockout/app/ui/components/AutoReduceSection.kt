@@ -97,17 +97,23 @@ fun AutoReduceSection(
                     }
                 }
 
-                // Step (default 5 min)
-                StepperSettingRow(
-                    label = "Step per reduction",
-                    valueText = "${config.stepMinutes}m",
-                    onDecrement = {
-                        onConfigChange(config.copy(stepMinutes = (config.stepMinutes - 5).coerceAtLeast(1)))
-                    },
-                    onIncrement = {
-                        onConfigChange(config.copy(stepMinutes = (config.stepMinutes + 5).coerceAtMost(60)))
+                // Step picker: 1m / 5m / 10m (default 5m)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Step per reduction", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 5, 10).forEach { step ->
+                            FilterChip(
+                                selected = config.stepMinutes == step,
+                                onClick = { onConfigChange(config.copy(stepMinutes = step)) },
+                                label = { Text("${step}m") }
+                            )
+                        }
                     }
-                )
+                }
 
                 // Minimum (default 15 min)
                 StepperSettingRow(

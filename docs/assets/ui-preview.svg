@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="glowL" cx="25%" cy="45%" r="35%">
+      <stop offset="0%" stop-color="#4B3BD1" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0A0B14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="80%" cy="50%" r="32%">
+      <stop offset="0%" stop-color="#C8FF4D" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0A0B14" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="p1"><rect x="112" y="64" width="290" height="584" rx="34"/></clipPath>
+    <clipPath id="p2"><rect x="495" y="42" width="290" height="606" rx="34"/></clipPath>
+    <clipPath id="p3"><rect x="878" y="64" width="290" height="584" rx="34"/></clipPath>
+  </defs>
+
+  <rect width="1280" height="720" rx="24" fill="#0A0B14"/>
+  <rect width="1280" height="720" rx="24" fill="url(#glowL)"/>
+  <rect width="1280" height="720" rx="24" fill="url(#glowR)"/>
+
+  <!-- PHONE 1: TODAY -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="104" y="56" width="306" height="600" rx="40" fill="#1E2036" stroke="#34385A" stroke-width="2"/>
+    <g clip-path="url(#p1)">
+      <rect x="112" y="64" width="290" height="584" fill="#0A0B14"/>
+      <!-- Header -->
+      <text x="134" y="108" font-size="24" font-weight="800" fill="#F4F5FF">Today</text>
+      <rect x="214" y="88" width="96" height="26" rx="13" fill="#15172A"/>
+      <text x="262" y="105" text-anchor="middle" font-size="11" font-weight="700" fill="#C8FF4D">5 days streak</text>
+      <!-- Ring Card -->
+      <rect x="128" y="128" width="258" height="162" rx="20" fill="#15172A"/>
+      <g transform="translate(198,204)">
+        <circle r="48" fill="none" stroke="#2A2D47" stroke-width="14"/>
+        <path d="M 0,-48 A 48,48 0 0,1 46,14" fill="none" stroke="#C8FF4D" stroke-width="14"/>
+        <path d="M 46,14 A 48,48 0 0,1 -16,45" fill="none" stroke="#8B7CFF" stroke-width="14"/>
+        <path d="M -16,45 A 48,48 0 0,1 -47,-9" fill="none" stroke="#4DD8FF" stroke-width="14"/>
+        <path d="M -47,-9 A 48,48 0 0,1 0,-48" fill="none" stroke="#FF8A65" stroke-width="14"/>
+        <text y="3" text-anchor="middle" font-size="16" font-weight="800" fill="#F4F5FF">2h 41m</text>
+        <text y="18" text-anchor="middle" font-size="10" fill="#A6A9C8">today</text>
+      </g>
+      <g font-size="11" fill="#F4F5FF">
+        <circle cx="268" cy="176" r="4" fill="#C8FF4D"/><text x="278" y="180">Instagram</text><text x="372" y="180" text-anchor="end" fill="#A6A9C8">42m</text>
+        <circle cx="268" cy="198" r="4" fill="#8B7CFF"/><text x="278" y="202">YouTube</text><text x="372" y="202" text-anchor="end" fill="#A6A9C8">51m</text>
+        <circle cx="268" cy="220" r="4" fill="#4DD8FF"/><text x="278" y="224">Chrome</text><text x="372" y="224" text-anchor="end" fill="#A6A9C8">34m</text>
+        <circle cx="268" cy="242" r="4" fill="#FF8A65"/><text x="278" y="246">Other</text><text x="372" y="246" text-anchor="end" fill="#A6A9C8">34m</text>
+      </g>
+      <text x="144" y="274" font-size="11" fill="#A6A9C8">35m less than yesterday</text>
+
+      <!-- Limited apps -->
+      <text x="132" y="318" font-size="15" font-weight="700" fill="#F4F5FF">Limited apps</text>
+      <rect x="128" y="332" width="258" height="72" rx="18" fill="#15172A"/>
+      <rect x="142" y="346" width="28" height="28" rx="8" fill="#E1306C"/>
+      <text x="180" y="365" font-size="14" font-weight="600" fill="#F4F5FF">Instagram</text>
+      <text x="372" y="365" text-anchor="end" font-size="11" font-weight="600" fill="#FFC65C">00:04:12 left</text>
+      <rect x="142" y="384" width="230" height="8" rx="4" fill="#2A2D47"/>
+      <rect x="142" y="384" width="196" height="8" rx="4" fill="#FFC65C"/>
+
+      <rect x="128" y="416" width="258" height="72" rx="18" fill="#15172A"/>
+      <rect x="142" y="430" width="28" height="28" rx="8" fill="#FF0033"/>
+      <text x="180" y="449" font-size="14" font-weight="600" fill="#F4F5FF">YouTube</text>
+      <text x="372" y="449" text-anchor="end" font-size="11" font-weight="600" fill="#FF6B7A">Unlocks 06:42:10</text>
+      <rect x="142" y="468" width="230" height="8" rx="4" fill="#2A2D47"/>
+      <rect x="142" y="468" width="230" height="8" rx="4" fill="#FF6B7A"/>
+
+      <!-- New limit CTA -->
+      <rect x="128" y="508" width="258" height="44" rx="22" fill="#C8FF4D"/>
+      <text x="257" y="535" text-anchor="middle" font-size="14" font-weight="800" fill="#0A0B14">+ New limit</text>
+
+      <!-- Bottom Nav -->
+      <rect x="112" y="592" width="290" height="56" fill="#15172A"/>
+      <text x="164" y="625" text-anchor="middle" font-size="11" font-weight="700" fill="#C8FF4D">Today</text>
+      <text x="257" y="625" text-anchor="middle" font-size="11" fill="#A6A9C8">Limits</text>
+      <text x="350" y="625" text-anchor="middle" font-size="11" fill="#A6A9C8">Stats</text>
+    </g>
+  </g>
+
+  <!-- PHONE 2: SET LIMIT & LIVE RING -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="487" y="34" width="306" height="622" rx="40" fill="#1E2036" stroke="#3E426B" stroke-width="2.5"/>
+    <g clip-path="url(#p2)">
+      <rect x="495" y="42" width="290" height="606" fill="#15172A"/>
+      <rect x="615" y="56" width="50" height="4" rx="2" fill="#2A2D47"/>
+      <text x="519" y="96" font-size="20" font-weight="800" fill="#F4F5FF">Instagram</text>
+      <text x="519" y="114" font-size="11" fill="#A6A9C8">Today: 25m · Auto -5m weekly</text>
+
+      <!-- Live Draining Ring -->
+      <g transform="translate(640,186)">
+        <circle r="52" fill="none" stroke="#2A2D47" stroke-width="11"/>
+        <path d="M 0,-52 A 52,52 0 1,1 -45,26" fill="none" stroke="#C8FF4D" stroke-width="11" stroke-linecap="round"/>
+        <text y="2" text-anchor="middle" font-size="16" font-weight="800" fill="#F4F5FF">00:18:24</text>
+        <text y="18" text-anchor="middle" font-size="9" fill="#A6A9C8">paused · not in use</text>
+      </g>
+
+      <!-- Presets -->
+      <text x="519" y="268" font-size="13" font-weight="700" fill="#F4F5FF">Quick presets</text>
+      <rect x="519" y="280" width="76" height="30" rx="15" fill="#0A0B14" stroke="#2A2D47"/>
+      <text x="557" y="299" text-anchor="middle" font-size="11" fill="#A6A9C8">Strict 15m</text>
+      <rect x="602" y="280" width="84" height="30" rx="15" fill="#C8FF4D"/>
+      <text x="644" y="299" text-anchor="middle" font-size="11" font-weight="700" fill="#0A0B14">Medium 30m</text>
+      <rect x="693" y="280" width="68" height="30" rx="15" fill="#0A0B14" stroke="#2A2D47"/>
+      <text x="727" y="299" text-anchor="middle" font-size="11" fill="#A6A9C8">Light 1h</text>
+
+      <!-- Dial -->
+      <g transform="translate(640,398)">
+        <circle r="66" fill="#0A0B14"/>
+        <circle r="56" fill="none" stroke="#2A2D47" stroke-width="10"/>
+        <path d="M 0,-56 A 56,56 0 0,1 56,0" fill="none" stroke="#8B7CFF" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="56" cy="0" r="9" fill="#C8FF4D"/>
+        <text y="5" text-anchor="middle" font-size="24" font-weight="800" fill="#F4F5FF">30m</text>
+        <text y="22" text-anchor="middle" font-size="10" fill="#A6A9C8">daily limit</text>
+        <rect x="-112" y="-16" width="34" height="32" rx="16" fill="#2A2D47"/>
+        <text x="-95" y="5" text-anchor="middle" font-size="12" font-weight="700" fill="#F4F5FF">-5</text>
+        <rect x="78" y="-16" width="34" height="32" rx="16" fill="#2A2D47"/>
+        <text x="95" y="5" text-anchor="middle" font-size="12" font-weight="700" fill="#F4F5FF">+5</text>
+      </g>
+
+      <!-- Auto Reduce box -->
+      <rect x="519" y="486" width="242" height="58" rx="16" fill="#0A0B14"/>
+      <text x="535" y="510" font-size="13" font-weight="700" fill="#F4F5FF">Auto Reduce</text>
+      <text x="535" y="528" font-size="10" fill="#A6A9C8">-5m weekly · min 15m · next Sun</text>
+      <rect x="706" y="502" width="40" height="22" rx="11" fill="#C8FF4D"/>
+      <circle cx="735" cy="513" r="8" fill="#0A0B14"/>
+
+      <!-- Save button -->
+      <rect x="519" y="566" width="242" height="46" rx="23" fill="#C8FF4D"/>
+      <text x="640" y="594" text-anchor="middle" font-size="15" font-weight="800" fill="#0A0B14">Save</text>
+    </g>
+  </g>
+
+  <!-- PHONE 3: LOCK SCREEN -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="870" y="56" width="306" height="600" rx="40" fill="#1E2036" stroke="#34385A" stroke-width="2"/>
+    <g clip-path="url(#p3)">
+      <rect x="878" y="64" width="290" height="584" fill="#4B3BD1"/>
+      <rect x="1001" y="128" width="44" height="44" rx="12" fill="#FF0033"/>
+      <text x="1023" y="156" text-anchor="middle" font-size="16" font-weight="800" fill="#FFFFFF">YT</text>
+
+      <!-- Draining ring + padlock -->
+      <g transform="translate(1023,280)">
+        <circle r="76" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="10"/>
+        <path d="M 0,-76 A 76,76 0 1,1 -72,-22" fill="none" stroke="#C8FF4D" stroke-width="10" stroke-linecap="round"/>
+        <circle r="54" fill="#C8FF4D" opacity="0.16"/>
+        <path d="M -16,-2 V-16 A16,16 0 0,1 16,-16 V-2" fill="none" stroke="#C8FF4D" stroke-width="8" stroke-linecap="round"/>
+        <rect x="-26" y="-4" width="52" height="42" rx="11" fill="#C8FF4D"/>
+        <circle cx="0" cy="13" r="6" fill="#4B3BD1"/>
+        <rect x="-3" y="14" width="6" height="12" rx="3" fill="#4B3BD1"/>
+      </g>
+
+      <text x="1023" y="394" text-anchor="middle" font-size="22" font-weight="800" fill="#C8FF4D">Locked</text>
+      <text x="1023" y="440" text-anchor="middle" font-size="36" font-weight="800" fill="#F4F5FF">06:42:10</text>
+      <text x="1023" y="468" text-anchor="middle" font-size="12" fill="#FFFFFF" opacity="0.82">YouTube · Today: 51m</text>
+
+      <rect x="908" y="514" width="230" height="46" rx="23" fill="#C8FF4D"/>
+      <text x="1023" y="542" text-anchor="middle" font-size="14" font-weight="800" fill="#0A0B14">Close app</text>
+      <text x="1023" y="586" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF" opacity="0.92">Use 15-min pass</text>
+    </g>
+  </g>
+
+  <text x="640" y="694" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#A6A9C8">Design Preview · LockOut Electric Theme (vector concept — drop real phone captures in docs/screenshots/)</text>
+</svg>

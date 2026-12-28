@@ -104,6 +104,9 @@ interface AppGroupDao {
     @Query("DELETE FROM app_group_members WHERE groupId = :groupId")
     suspend fun clearMembersForGroup(groupId: Long)
 
+    @Query("DELETE FROM app_group_members WHERE packageName = :pkg")
+    suspend fun removePackageFromAllGroups(pkg: String)
+
     @Query("DELETE FROM app_groups")
     suspend fun deleteAllGroups()
 
@@ -142,6 +145,9 @@ interface PendingChangeDao {
 
     @Query("SELECT * FROM pending_group_changes WHERE effectiveEpochDay <= :epochDay")
     suspend fun getDueGroupChanges(epochDay: Long): List<PendingGroupChangeEntity>
+
+    @Query("SELECT * FROM pending_group_changes")
+    fun observeGroupChanges(): Flow<List<PendingGroupChangeEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGroupChange(change: PendingGroupChangeEntity)

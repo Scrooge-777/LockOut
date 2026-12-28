@@ -94,6 +94,10 @@ class MonitorForegroundService : Service() {
                     val fgPkg = LockOutAccessibilityService.currentForegroundPackage
                         ?: cachedSummary?.currentForegroundPackage
 
+                    if (LockOutAccessibilityService.consumeLastLocked() != null) {
+                        lastForegroundPkg = null
+                    }
+
                     app.engine.updateSessionAndWarnings(fgPkg)
 
                     if (fgPkg != null && fgPkg != packageName) {
@@ -150,6 +154,7 @@ class MonitorForegroundService : Service() {
     }
 
     private fun showLock(pkg: String, eval: LockEvaluation.Locked) {
+        LockOutAccessibilityService.onLockScreenShown(pkg)
         LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,

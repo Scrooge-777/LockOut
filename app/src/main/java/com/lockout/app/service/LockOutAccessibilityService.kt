@@ -3,11 +3,14 @@ package com.lockout.app.service
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.lockout.app.LockOutApp
 import com.lockout.app.domain.LockEvaluation
+import com.lockout.app.domain.NeverLockAllowlist
+import com.lockout.app.domain.TamperGuardMatcher
 import com.lockout.app.ui.lock.LockScreenActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +21,8 @@ import kotlinx.coroutines.launch
 class LockOutAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastCheckedUrlAtMs = 0L
+    private var lastTamperCheckAtMs = 0L
+    private var lastWindowScanAtMs = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -31,21 +36,43 @@ class LockOutAccessibilityService : AccessibilityService() {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
         val app = application as? LockOutApp ?: return
+        if (app.engine.isDebugUnlockedNow()) return
 
+        val nowElapsed = SystemClock.elapsedRealtime()
         val previousPkg = currentForegroundPackage
+
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (pkg != packageName && pkg != "com.android.systemui") {
                 currentForegroundPackage = pkg
             }
         }
 
-        scope.launch {
-            if (app.engine.isDebugUnlockedNow()) return@launch
+        // 1. Synchronous Anti-Bypass Tamper Guard (zero coroutine delay!)
+        // Only active after onboarding completes so initial setup works smoothly.
+        if (app.prefs.onboardingCompleted && pkg in TamperGuardMatcher.GUARDED_SYSTEM_PACKAGES) {
+            val isContentEvent = event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            if (!isContentEvent || nowElapsed - lastTamperCheckAtMs >= 200L) {
+                lastTamperCheckAtMs = nowElapsed
+                val eventText = buildString {
+                    event.text?.forEach { append(it).append(' ') }
+                    event.contentDescription?.let { append(it).append(' ') }
+                }
+                val text = eventText + collectVisibleText(rootInActiveWindow)
+                if (TamperGuardMatcher.isDangerousTamperScreen(pkg, text)) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    return
+                }
+            }
+        }
 
-            // 0. Instant lock ONLY on app switch/reopen (prevents skipping the 30s mid-session countdown)
+        scope.launch {
+            // 2. Instant lock ONLY on app switch/reopen (keeps 30s mid-session countdown intact)
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 pkg != previousPkg &&
-                pkg != packageName && pkg != "com.android.systemui" && pkg !in SETTINGS_PACKAGES
+                pkg != packageName &&
+                pkg != "com.android.systemui" &&
+                !NeverLockAllowlist.isNeverLock(this@LockOutAccessibilityService, pkg)
             ) {
                 val eval = app.engine.evaluatePackage(pkg)
                 if (eval is LockEvaluation.Locked) {
@@ -54,19 +81,12 @@ class LockOutAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 1. Anti-bypass Tamper Guard inside Settings (only specific disable/force-stop screens)
-            if (pkg in SETTINGS_PACKAGES) {
-                if (isTamperScreenVisible(rootInActiveWindow)) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    return@launch
-                }
-            }
-
-            // 2. Multi-window & Samsung Pop-up View blocking
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            ) {
+            // 3. Multi-window, Samsung Pop-up View & lingering PiP window blocking
+            val shouldScanWindows = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && nowElapsed - lastWindowScanAtMs >= 1000L)
+            if (shouldScanWindows) {
+                lastWindowScanAtMs = nowElapsed
                 val lockedWindowPkg = findLockedVisibleWindow(app)
                 if (lockedWindowPkg != null) {
                     val eval = app.engine.evaluatePackage(lockedWindowPkg)
@@ -78,20 +98,17 @@ class LockOutAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 3. Browser website blocking in Chrome & Brave
-            if (pkg in BROWSER_PACKAGES) {
-                val now = System.currentTimeMillis()
-                if (now - lastCheckedUrlAtMs >= 350L) {
-                    lastCheckedUrlAtMs = now
-                    val urlText = extractBrowserUrl(rootInActiveWindow, pkg)
-                    if (urlText != null) {
-                        val matchedLockedPkg = app.engine.findLockedAppForDomain(urlText)
-                        if (matchedLockedPkg != null) {
-                            val eval = app.engine.evaluatePackage(matchedLockedPkg)
-                            if (eval is LockEvaluation.Locked) {
-                                performGlobalAction(GLOBAL_ACTION_BACK)
-                                launchLockScreen(matchedLockedPkg, eval, urlText)
-                            }
+            // 4. Browser website blocking (Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, DuckDuckGo)
+            if (pkg in BROWSER_PACKAGES && nowElapsed - lastCheckedUrlAtMs >= 300L) {
+                lastCheckedUrlAtMs = nowElapsed
+                val urlText = extractBrowserUrl(rootInActiveWindow, pkg)
+                if (urlText != null) {
+                    val matchedLockedPkg = app.engine.findLockedAppForDomain(urlText)
+                    if (matchedLockedPkg != null) {
+                        val eval = app.engine.evaluatePackage(matchedLockedPkg)
+                        if (eval is LockEvaluation.Locked) {
+                            performGlobalAction(GLOBAL_ACTION_BACK)
+                            launchLockScreen(matchedLockedPkg, eval, urlText)
                         }
                     }
                 }
@@ -105,8 +122,8 @@ class LockOutAccessibilityService : AccessibilityService() {
             if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = win.root ?: continue
             val pkg = root.packageName?.toString() ?: continue
-            if (pkg == packageName || pkg == "com.android.systemui" || pkg in SETTINGS_PACKAGES) continue
-            if (com.lockout.app.domain.NeverLockAllowlist.isNeverLock(this, pkg)) continue
+            if (pkg == packageName || pkg == "com.android.systemui" || pkg in TamperGuardMatcher.GUARDED_SYSTEM_PACKAGES) continue
+            if (NeverLockAllowlist.isNeverLock(this, pkg)) continue
             val eval = app.engine.evaluatePackage(pkg)
             if (eval is LockEvaluation.Locked) {
                 return pkg
@@ -120,6 +137,21 @@ class LockOutAccessibilityService : AccessibilityService() {
         val candidateIds = when (browserPkg) {
             "com.android.chrome" -> listOf("com.android.chrome:id/url_bar")
             "com.brave.browser" -> listOf("com.brave.browser:id/url_bar")
+            "com.sec.android.app.sbrowser" -> listOf(
+                "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+                "com.sec.android.app.sbrowser:id/url_bar"
+            )
+            "org.mozilla.firefox" -> listOf(
+                "org.mozilla.firefox:id/mozac_browser_toolbar_url_view",
+                "org.mozilla.firefox:id/url_bar_title"
+            )
+            "org.mozilla.firefox_beta" -> listOf(
+                "org.mozilla.firefox_beta:id/mozac_browser_toolbar_url_view",
+                "org.mozilla.firefox_beta:id/url_bar_title"
+            )
+            "com.microsoft.emmx" -> listOf("com.microsoft.emmx:id/url_bar")
+            "com.opera.browser" -> listOf("com.opera.browser:id/url_field")
+            "com.duckduckgo.mobile.android" -> listOf("com.duckduckgo.mobile.android:id/omnibarTextInput")
             else -> listOf("$browserPkg:id/url_bar", "$browserPkg:id/location_bar")
         }
         for (id in candidateIds) {
@@ -132,33 +164,27 @@ class LockOutAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun isTamperScreenVisible(root: AccessibilityNodeInfo?): Boolean {
-        if (root == null) return false
-        val collected = StringBuilder()
-        collectText(root, collected, maxNodes = 80)
-        val text = collected.toString().lowercase()
-
-        val mentionsLockOut = "lockout" in text
-        if (!mentionsLockOut) return false
-
-        val isAdminScreen = ("device admin" in text || "deactivate" in text) && ("remove" in text || "deactivate" in text || "uninstall" in text)
-        val isAccessibilityDisable = ("accessibility" in text || "lockout app guard" in text) && ("turn off" in text || "installed apps" in text || "shortcut" in text)
-        val isAppInfoForceStop = ("force stop" in text || "uninstall" in text) && ("app info" in text || "storage" in text || "battery" in text)
-
-        return isAdminScreen || isAccessibilityDisable || isAppInfoForceStop
-    }
-
-    private fun collectText(node: AccessibilityNodeInfo?, sb: StringBuilder, maxNodes: Int, depth: Int = 0) {
-        if (node == null || depth > 8 || sb.length > 2000) return
-        node.text?.let { sb.append(it).append(' ') }
-        node.contentDescription?.let { sb.append(it).append(' ') }
-        for (i in 0 until node.childCount) {
-            if (i >= maxNodes) break
-            collectText(node.getChild(i), sb, maxNodes, depth + 1)
+    private fun collectVisibleText(root: AccessibilityNodeInfo?): String {
+        if (root == null) return ""
+        val sb = StringBuilder()
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 9 || visited >= 120 || sb.length > 2500) return
+            visited++
+            node.text?.let { sb.append(it).append(' ') }
+            node.contentDescription?.let { sb.append(it).append(' ') }
+            for (i in 0 until node.childCount) {
+                if (visited >= 120) break
+                walk(node.getChild(i), depth + 1)
+            }
         }
+        walk(root, 0)
+        return sb.toString()
     }
 
     private fun launchLockScreen(pkg: String, eval: LockEvaluation.Locked, blockedUrl: String?) {
+        onLockScreenShown(pkg)
+        LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,
             packageName = pkg,
@@ -197,14 +223,37 @@ class LockOutAccessibilityService : AccessibilityService() {
         var currentForegroundPackage: String? = null
             private set
 
+        @Volatile
+        var lastLockedPackage: String? = null
+            private set
+
+        /**
+         * Clears the cached foreground package when a lock screen is shown so reopening
+         * the locked app directly via Recents or Samsung Edge Panel triggers instant relock
+         * without mistakenly granting a 30-second mid-session countdown.
+         */
+        fun onLockScreenShown(pkg: String) {
+            if (currentForegroundPackage == pkg) {
+                currentForegroundPackage = null
+            }
+            lastLockedPackage = pkg
+        }
+
+        fun consumeLastLocked(): String? {
+            val value = lastLockedPackage
+            lastLockedPackage = null
+            return value
+        }
+
         private val BROWSER_PACKAGES = setOf(
             "com.android.chrome",
-            "com.brave.browser"
-        )
-
-        private val SETTINGS_PACKAGES = setOf(
-            "com.android.settings",
-            "com.samsung.android.settings"
+            "com.brave.browser",
+            "com.sec.android.app.sbrowser",
+            "org.mozilla.firefox",
+            "org.mozilla.firefox_beta",
+            "com.microsoft.emmx",
+            "com.opera.browser",
+            "com.duckduckgo.mobile.android"
         )
     }
 }

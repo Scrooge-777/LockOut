@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A0B14"/>
+      <stop offset="55%" stop-color="#111327"/>
+      <stop offset="100%" stop-color="#1D1847"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="22%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#4B3BD1" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#C8FF4D" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0A0B14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="limeGlow" cx="85%" cy="18%" r="30%">
+      <stop offset="0%" stop-color="#C8FF4D" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0A0B14" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="420" rx="28" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="28" fill="url(#glow)"/>
+  <rect width="1280" height="420" rx="28" fill="url(#limeGlow)"/>
+
+  <!-- Subtle grid dots -->
+  <g fill="#2A2D47" opacity="0.45">
+    <circle cx="1100" cy="70" r="2"/><circle cx="1136" cy="70" r="2"/><circle cx="1172" cy="70" r="2"/><circle cx="1208" cy="70" r="2"/>
+    <circle cx="1100" cy="106" r="2"/><circle cx="1136" cy="106" r="2"/><circle cx="1172" cy="106" r="2"/><circle cx="1208" cy="106" r="2"/>
+    <circle cx="1100" cy="142" r="2"/><circle cx="1136" cy="142" r="2"/><circle cx="1172" cy="142" r="2"/><circle cx="1208" cy="142" r="2"/>
+    <circle cx="1100" cy="300" r="2"/><circle cx="1136" cy="300" r="2"/><circle cx="1172" cy="300" r="2"/><circle cx="1208" cy="300" r="2"/>
+    <circle cx="1100" cy="336" r="2"/><circle cx="1136" cy="336" r="2"/><circle cx="1172" cy="336" r="2"/><circle cx="1208" cy="336" r="2"/>
+  </g>
+
+  <!-- Padlock emblem in Electric Lime ring -->
+  <g transform="translate(230,210)">
+    <circle r="118" fill="#15172A" opacity="0.88"/>
+    <circle r="102" fill="none" stroke="#2A2D47" stroke-width="18"/>
+    <path d="M 0,-102 A 102,102 0 1,1 -95,37" fill="none" stroke="#C8FF4D" stroke-width="18" stroke-linecap="round"/>
+    <path d="M -95,37 A 102,102 0 0,1 -62,-81" fill="none" stroke="#8B7CFF" stroke-width="18" stroke-linecap="round"/>
+    <circle r="70" fill="#4B3BD1" opacity="0.28"/>
+    <!-- Padlock -->
+    <path d="M -22,-6 V-22 A22,22 0 0,1 22,-22 V-6" fill="none" stroke="#F4F5FF" stroke-width="11" stroke-linecap="round"/>
+    <rect x="-34" y="-10" width="68" height="54" rx="14" fill="#F4F5FF"/>
+    <circle cx="0" cy="12" r="8" fill="#0A0B14"/>
+    <rect x="-4" y="13" width="8" height="17" rx="4" fill="#0A0B14"/>
+  </g>
+
+  <!-- Brand text -->
+  <g transform="translate(415,155)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="0" y="34" font-size="86" font-weight="800" letter-spacing="-2" fill="#F4F5FF">LockOut</text>
+    <text x="2" y="84" font-size="27" font-weight="500" fill="#A6A9C8">Offline Android App Locker · Live Timers · Anti-Bypass</text>
+
+    <!-- Feature pills -->
+    <g transform="translate(0,118)">
+      <rect x="0" y="0" width="146" height="40" rx="20" fill="#C8FF4D"/>
+      <text x="73" y="26" text-anchor="middle" font-size="16" font-weight="700" fill="#0A0B14">v0.4.0 Phase 2</text>
+
+      <rect x="160" y="0" width="150" height="40" rx="20" fill="#15172A" stroke="#2A2D47" stroke-width="1.5"/>
+      <text x="235" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#7CE7B2">20/20 Tests</text>
+
+      <rect x="324" y="0" width="148" height="40" rx="20" fill="#15172A" stroke="#2A2D47" stroke-width="1.5"/>
+      <text x="398" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#4DD8FF">100% Offline</text>
+
+      <rect x="486" y="0" width="174" height="40" rx="20" fill="#15172A" stroke="#2A2D47" stroke-width="1.5"/>
+      <text x="573" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#8B7CFF">Compose · M3</text>
+    </g>
+  </g>
+</svg>

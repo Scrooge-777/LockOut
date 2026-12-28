@@ -75,8 +75,6 @@ fun SettingsScreen(
     bedtimeEnabled: Boolean,
     bedtimeStartMinute: Int,
     bedtimeEndMinute: Int,
-    autoLimitsEnabled: Boolean,
-    autoLimitCutPercent: Int,
     pauseBeforeOpenEnabled: Boolean,
     pauseDurationSeconds: Int,
     askWhyEnabled: Boolean,
@@ -84,10 +82,10 @@ fun SettingsScreen(
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
     debugUnlocked: Boolean,
+    debugUnlockRemainingMillis: Long = 0L,
     onToggleDebugUnlock: () -> Unit,
     onUpdateTheme: (ThemeMode, Boolean, Long) -> Unit,
     onUpdateBedtime: (Boolean, Int, Int) -> Unit,
-    onUpdateAutoLimits: (Boolean, Int) -> Unit,
     onUpdateNewOptions: (Boolean, Int, Boolean, Boolean) -> Unit,
     onExportBackup: suspend () -> String,
     onImportBackup: suspend (String) -> Result<Unit>,
@@ -247,38 +245,6 @@ fun SettingsScreen(
 
             item { Spacer(Modifier.height(16.dp)) }
 
-            // Auto limits
-            item { SectionHeader("Auto limits") }
-            item {
-                var cutPct by remember(autoLimitCutPercent) { mutableIntStateOf(autoLimitCutPercent) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Enable auto limits", style = MaterialTheme.typography.bodyLarge)
-                        Switch(
-                            checked = autoLimitsEnabled,
-                            onCheckedChange = { onUpdateAutoLimits(it, cutPct) }
-                        )
-                    }
-                    Text(
-                        text = "Reduction: $cutPct%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = cutPct.toFloat(),
-                        onValueChange = { cutPct = it.toInt() },
-                        onValueChangeFinished = { onUpdateAutoLimits(autoLimitsEnabled, cutPct) },
-                        valueRange = 5f..60f
-                    )
-                }
-            }
-
-            item { Spacer(Modifier.height(16.dp)) }
-
             // Mindful pause & Protection options
             item { SectionHeader("Focus options") }
             item {
@@ -414,7 +380,12 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text(
-                            if (debugUnlocked) "Resume Locks" else "Unlock Everything (30m)"
+                            if (debugUnlocked) {
+                                val rem = com.lockout.app.domain.LiveTimerMath.formatMmSs(debugUnlockRemainingMillis)
+                                "Stop Unlock ($rem left)"
+                            } else {
+                                "Unlock Everything (30m)"
+                            }
                         )
                     }
                 }
