@@ -91,9 +91,33 @@ class LockScreenActivity : ComponentActivity() {
             LockOutAccessibilityService.onLockScreenShown(lockedPkg)
         }
         val appLabel = intent.getStringExtra(EXTRA_APP_LABEL).orEmpty().ifBlank { lockedPkg }
+        val detail = intent.getStringExtra(EXTRA_DETAIL).orEmpty()
         val unlockInfo = intent.getStringExtra(EXTRA_UNLOCK_INFO).orEmpty()
         val todayUsageMs = intent.getLongExtra(EXTRA_USAGE_MS, 0L)
         val canUsePass = intent.getBooleanExtra(EXTRA_CAN_USE_PASS, false)
+        val unlockTargetElapsedMs = intent.getLongExtra(EXTRA_UNLOCK_TARGET_ELAPSED_MS, 0L)
+        val unlockWindowMs = intent.getLongExtra(EXTRA_UNLOCK_WINDOW_MS, 0L)
+
+        fun computeSnapshot(): Pair<String, Float> {
+            val elapsedNow = android.os.SystemClock.elapsedRealtime()
+            if (unlockTargetElapsedMs > 0L) {
+                val remMs = (unlockTargetElapsedMs - elapsedNow).coerceAtLeast(0L)
+                val win = unlockWindowMs.coerceAtLeast(60_000L).toFloat()
+                return LiveTimerMath.formatHms(remMs) to (remMs.toFloat() / win).coerceIn(0.05f, 1f)
+            }
+            val zone = app.clockGuard.pinnedZoneId()
+            val nowMs = app.clockGuard.currentEpochMillis(elapsedNowMs = elapsedNow, zoneId = zone)
+            val targetMs = LiveTimerMath.resolveUnlockTargetMillis(unlockInfo, nowMs, zone)
+            val text = if (targetMs != null) {
+                LiveTimerMath.formatHms((targetMs - nowMs).coerceAtLeast(0L))
+            } else {
+                unlockInfo
+            }
+            val prog = LiveTimerMath.unlockCountdownProgress(unlockInfo, nowMs, zone) ?: 0.72f
+            return text to prog
+        }
+
+        val initialSnapshot = computeSnapshot()
 
         setContent {
             LockOutTheme(
@@ -103,20 +127,19 @@ class LockScreenActivity : ComponentActivity() {
             ) {
                 val scope = rememberCoroutineScope()
                 var passUsed by remember { mutableStateOf(false) }
-                var liveCountdownText by remember { mutableStateOf(unlockInfo) }
-                var ringProgress by remember { mutableStateOf(1f) }
+                var liveCountdownText by remember { mutableStateOf(initialSnapshot.first) }
+                var targetProgress by remember { mutableStateOf(initialSnapshot.second) }
+                val ringProgress by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = targetProgress,
+                    animationSpec = androidx.compose.animation.core.tween(450),
+                    label = "lockRingSmooth"
+                )
 
-                LaunchedEffect(unlockInfo) {
+                LaunchedEffect(unlockInfo, unlockTargetElapsedMs) {
                     while (true) {
-                        val zone = app.clockGuard.pinnedZoneId()
-                        val nowMs = app.clockGuard.currentEpochMillis(zoneId = zone)
-                        val targetMs = LiveTimerMath.resolveUnlockTargetMillis(unlockInfo, nowMs, zone)
-                        liveCountdownText = if (targetMs != null) {
-                            LiveTimerMath.formatHms((targetMs - nowMs).coerceAtLeast(0L))
-                        } else {
-                            unlockInfo
-                        }
-                        ringProgress = LiveTimerMath.unlockCountdownProgress(unlockInfo, nowMs, zone) ?: 0.72f
+                        val snap = computeSnapshot()
+                        liveCountdownText = snap.first
+                        targetProgress = snap.second
                         delay(1000L)
                     }
                 }
@@ -247,6 +270,20 @@ class LockScreenActivity : ComponentActivity() {
                             color = ElectricText
                         )
 
+                        Spacer(Modifier.height(6.dp))
+
+                        val unlockSubLabel = when {
+                            unlockInfo.contains("midnight", ignoreCase = true) -> "Unlocks at 12:00 AM"
+                            detail.isNotBlank() -> "$detail · $unlockInfo"
+                            else -> unlockInfo
+                        }
+                        Text(
+                            text = unlockSubLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.68f),
+                            textAlign = TextAlign.Center
+                        )
+
                         Spacer(Modifier.height(10.dp))
 
                         Text(
@@ -327,6 +364,7 @@ class LockScreenActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        LockOutAccessibilityService.dismissInstantOverlay()
         val lockedPkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
         if (lockedPkg.isNotBlank()) {
             LockOutAccessibilityService.onLockScreenShown(lockedPkg)
@@ -350,6 +388,8 @@ class LockScreenActivity : ComponentActivity() {
         private const val EXTRA_USAGE_MS = "usage_ms"
         private const val EXTRA_CAN_USE_PASS = "can_pass"
         private const val EXTRA_BLOCKED_URL = "blocked_url"
+        private const val EXTRA_UNLOCK_TARGET_ELAPSED_MS = "unlock_target_elapsed"
+        private const val EXTRA_UNLOCK_WINDOW_MS = "unlock_window"
 
         fun launch(
             context: Context,
@@ -359,18 +399,23 @@ class LockScreenActivity : ComponentActivity() {
             unlockInfo: String,
             todayUsageMillis: Long,
             canUsePass: Boolean,
-            blockedUrl: String? = null
+            blockedUrl: String? = null,
+            unlockTargetElapsedMs: Long = 0L,
+            unlockWindowMs: Long = 0L
         ) {
             val intent = Intent(context, LockScreenActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
                 putExtra(EXTRA_PACKAGE_NAME, packageName)
                 putExtra(EXTRA_APP_LABEL, appLabel)
                 putExtra(EXTRA_DETAIL, detail)
                 putExtra(EXTRA_UNLOCK_INFO, unlockInfo)
                 putExtra(EXTRA_USAGE_MS, todayUsageMillis)
                 putExtra(EXTRA_CAN_USE_PASS, canUsePass)
+                putExtra(EXTRA_UNLOCK_TARGET_ELAPSED_MS, unlockTargetElapsedMs)
+                putExtra(EXTRA_UNLOCK_WINDOW_MS, unlockWindowMs)
                 if (blockedUrl != null) putExtra(EXTRA_BLOCKED_URL, blockedUrl)
             }
             context.startActivity(intent)

@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
                 var askWhy by remember { mutableStateOf(app.prefs.askWhyEnabled) }
                 var protectionCheck by remember { mutableStateOf(app.prefs.protectionCheckEnabled) }
                 var showAutoReduceOption by remember { mutableStateOf(app.prefs.showAutoReduceOption) }
+                var tempDevMenuUnlocked by remember { mutableStateOf(app.prefs.tempDevMenuUnlocked) }
 
                 val rules by app.database.appRuleDao().observeAll().collectAsState(initial = emptyList())
                 val groups by app.database.appGroupDao().observeGroups().collectAsState(initial = emptyList())
@@ -292,7 +293,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val epochDay = app.clockGuard.currentEpochDay()
-                val isSettingsDay = (BuildConfig.DEBUG && debugUnlocked) || SettingsDayPolicy.isSettingsDay(
+                val isSettingsDay = ((BuildConfig.DEBUG || tempDevMenuUnlocked) && debugUnlocked) || SettingsDayPolicy.isSettingsDay(
                     LocalDate.ofEpochDay(epochDay),
                     settingsDay
                 )
@@ -418,6 +419,16 @@ class MainActivity : ComponentActivity() {
                         debugUnlocked = debugUnlocked,
                         debugUnlockRemainingMillis = debugUnlockRemainingMs,
                         debugDayOffset = app.prefs.debugDayOffset,
+                        tempDevMenuUnlocked = tempDevMenuUnlocked,
+                        onToggleTempDevMenu = { enabled ->
+                            tempDevMenuUnlocked = enabled
+                            app.prefs.tempDevMenuUnlocked = enabled
+                            if (!enabled) {
+                                app.engine.clearDebugUnlockAll()
+                                debugUnlocked = false
+                                debugUnlockRemainingMs = 0L
+                            }
+                        },
                         onToggleDebugUnlock = {
                             if (app.engine.isDebugUnlockedNow()) app.engine.clearDebugUnlockAll()
                             else app.engine.triggerDebugUnlockAll(30)
@@ -425,13 +436,13 @@ class MainActivity : ComponentActivity() {
                             debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
                         },
                         onShiftDebugDay = { delta ->
-                            if (BuildConfig.DEBUG) {
+                            if (BuildConfig.DEBUG || tempDevMenuUnlocked) {
                                 app.prefs.debugDayOffset += delta
                                 refreshAll()
                             }
                         },
                         onResetDebugDateAndClock = {
-                            if (BuildConfig.DEBUG) {
+                            if (BuildConfig.DEBUG || tempDevMenuUnlocked) {
                                 app.clockGuard.resetDebugClockBypass()
                                 refreshAll()
                             }

@@ -1,5 +1,10 @@
 # LockOut Cleanup Status (completed for v1.0.0)
 
+## Temporary Testing Helpers (to remove before final lock-down)
+- [ ] `tempDevMenuUnlocked` (`KEY_TEMP_DEV_MENU`) in `AppPrefs.kt`
+- [ ] 7-tap version unlock & temporary Developer card path in `SettingsScreen.kt`
+- [ ] `prefs.tempDevMenuUnlocked` allowance inside `LockOutEngine.kt`, `ClockTamperGuard.kt`, and `MainActivity.kt` (restore strict `BuildConfig.DEBUG`-only gate for rule `A7`)
+
 ## Done in v1.0.0
 - [x] Deleted `app/src/main/java/com/lockout/app/domain/AutoLimitCalculator.kt`
 - [x] Removed unused `runAutoLimits(...)` in `LockOutEngine.kt`

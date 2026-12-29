@@ -2,6 +2,17 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.0.2] — 2026-12-29 (Instant Lock Overlay, Upgraded Lock Timer & TEMP Dev Mode · 3.1 MB)
+### Fixed / Added
+- **Zero-flash instant locking (`InstantLockOverlay.kt`, `LockOutEngine.kt`, `LockOutAccessibilityService.kt`, `MonitorForegroundService.kt`, `accessibility_service_config.xml`):**
+  - Added synchronous O(1) memory `fastLockCache` (`peekFastLocked`) + pre-warmed `TYPE_ACCESSIBILITY_OVERLAY` shield (`InstantLockOverlay`, zero SQLite query on open), `notificationTimeout="0"`, `FLAG_ACTIVITY_NO_ANIMATION` launch, and `300ms` sub-5s pre-cutoff polling.
+- **Upgraded Lock Screen countdown (`LockScreenActivity.kt`, `TimerAnimations.kt`, `LimitEvaluator.kt`):**
+  - Initializes exact `HH:MM:SS` on frame 0 (no text flash), ticks Focus Now / Morning Lock / Session Cooldown live every second via `unlockTargetElapsedMs`, adds `"Unlocks at 12:00 AM"` / lock reason caption, smoothly animates the ring arc, and rolls only changed digits in `RollingTimeText`.
+- **Temporary 7-tap Developer mode (`SettingsScreen.kt`, `AppPrefs.kt`, `MainActivity.kt`, `TodayScreen.kt`):** tap the `v3.0.2` footer in Settings **7 times** to reveal **Developer (TEMP)** (`Unlock Everything 30m`, `+1 Test Day`, `Reset Clock`, `Hide`) — tracked in `CLEANUP_LIST.md` to strip before final lock-down.
+- **Verified:** **30/30** unit tests passing, `lintVitalRelease` clean, **`3.1 MB`** APK.
+
+---
+
 ## [v3.0.1] — 2026-12-29 (Clock & Timezone Hardening + Debug Test Tools · 3.1 MB)
 ### Fixed / Added
 - **Air-tight Date & Time protection (`ClockTamperGuard.kt`, `UsageTracker.kt`, `BlockingFeaturesMath.kt`, `MonitorForegroundService.kt`, `LockScreenActivity.kt`, `TodayScreen.kt`, `AppDetailAndLimitSheet.kt`, `HealthScreen.kt`, `MainActivity.kt`):**

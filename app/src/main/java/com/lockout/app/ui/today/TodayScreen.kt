@@ -189,7 +189,7 @@ fun TodayScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (com.lockout.app.BuildConfig.DEBUG && debugUnlocked) {
+            if (debugUnlocked) {
                 item {
                     Row(
                         modifier = Modifier

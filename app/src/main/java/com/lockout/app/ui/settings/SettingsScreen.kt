@@ -88,6 +88,8 @@ fun SettingsScreen(
     debugUnlocked: Boolean,
     debugUnlockRemainingMillis: Long = 0L,
     debugDayOffset: Int = 0,
+    tempDevMenuUnlocked: Boolean = false,
+    onToggleTempDevMenu: (Boolean) -> Unit = {},
     onToggleDebugUnlock: () -> Unit,
     onShiftDebugDay: (Int) -> Unit = {},
     onResetDebugDateAndClock: () -> Unit = {},
@@ -397,12 +399,12 @@ fun SettingsScreen(
                 }
             }
 
-            // Developer (Debug builds only)
-            if (BuildConfig.DEBUG) {
+            // Developer (Debug builds OR temporary 7-tap unlock tracked in CLEANUP_LIST.md)
+            if (BuildConfig.DEBUG || tempDevMenuUnlocked) {
                 item {
-                    SettingsCategoryCard(title = "Developer") {
+                    SettingsCategoryCard(title = "Developer (TEMP)") {
                         Text(
-                            text = "Debug builds only: pauses all locks for 30 min so you can test safely.",
+                            text = "Testing only: pauses all locks & Settings Day for 30 min, or shifts test day.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -439,16 +441,40 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) { Text("Reset Clock") }
                         }
+                        if (!BuildConfig.DEBUG && tempDevMenuUnlocked) {
+                            TextButton(
+                                onClick = {
+                                    onToggleTempDevMenu(false)
+                                    scope.launch { snackbarHostState.showSnackbar("Developer menu hidden") }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Hide Developer menu") }
+                        }
                     }
                 }
             }
 
             item {
+                var tapCount by remember { mutableIntStateOf(0) }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "LockOut · 100% offline & private · v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable {
+                            if (!tempDevMenuUnlocked) {
+                                tapCount++
+                                if (tapCount >= 7) {
+                                    tapCount = 0
+                                    onToggleTempDevMenu(true)
+                                    scope.launch { snackbarHostState.showSnackbar("Developer (TEMP) unlocked below") }
+                                } else if (tapCount >= 4) {
+                                    scope.launch { snackbarHostState.showSnackbar("${7 - tapCount} more taps for Developer (TEMP)") }
+                                }
+                            }
+                        }
+                        .padding(vertical = 8.dp)
                 )
             }
         }

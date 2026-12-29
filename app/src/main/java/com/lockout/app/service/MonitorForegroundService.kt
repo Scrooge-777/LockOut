@@ -74,6 +74,7 @@ class MonitorForegroundService : Service() {
 
         loopJob = serviceScope.launch {
             while (isActive) {
+                var nextDelayMs = 1000L
                 runCatching {
                     val nowElapsed = SystemClock.elapsedRealtime()
                     val nowWall = app.clockGuard.currentEpochMillis(elapsedNowMs = nowElapsed)
@@ -115,6 +116,7 @@ class MonitorForegroundService : Service() {
 
                     // 1-second usage refresh while screen is interactive so limits fire accurately (<= 2s)
                     val summary = app.usageTracker.refreshTodayUsage()
+                    app.engine.refreshFastLockCache()
                     val fgPkg = LockOutAccessibilityService.currentForegroundPackage
                         ?: summary.currentForegroundPackage
 
@@ -169,8 +171,13 @@ class MonitorForegroundService : Service() {
                     if (tickCounter % 15 == 0) {
                         LockOutWidgetProvider.requestUpdate(this@MonitorForegroundService)
                     }
+                    // Faster 300ms poll right before limit hits so mid-session cutoff is near-instant
+                    val urgentRemaining = if (fgPkg != null && fgPkg != packageName) {
+                        (app.engine.evaluatePackage(fgPkg) as? LockEvaluation.Allowed)?.minRemainingMillis
+                    } else null
+                    nextDelayMs = if (urgentRemaining != null && urgentRemaining <= 5_000L) 300L else 1000L
                 }
-                delay(1000L)
+                delay(nextDelayMs)
             }
         }
     }
@@ -189,7 +196,9 @@ class MonitorForegroundService : Service() {
             detail = eval.detailMessage,
             unlockInfo = eval.unlockInfo,
             todayUsageMillis = eval.todayUsageMillis,
-            canUsePass = eval.canUsePass
+            canUsePass = eval.canUsePass,
+            unlockTargetElapsedMs = eval.unlockTargetElapsedMs ?: 0L,
+            unlockWindowMs = eval.unlockWindowMs ?: 0L
         )
     }
 

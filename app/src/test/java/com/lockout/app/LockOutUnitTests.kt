@@ -843,4 +843,38 @@ class LockOutUnitTests {
             com.lockout.app.data.db.DailyUsageEntity(it.toLong(), "a", 1000L, 1)
         }).isEmpty())
     }
+
+    @Test
+    fun cooldownLockPopulatesExactElapsedTargetAndWindowForLiveCountdown() {
+        val rule = AppRuleEntity(
+            packageName = "com.instagram.android",
+            appLabel = "Instagram",
+            sessionLimitMinutes = 15,
+            sessionCooldownMinutes = 10
+        )
+        val session = com.lockout.app.data.db.SessionStateEntity(
+            packageName = "com.instagram.android",
+            epochDay = 100L,
+            cooldownUntilElapsedMs = 300_000L
+        )
+        val eval = LimitEvaluator.evaluate(
+            rule = rule,
+            todayUsageMillis = 12 * 60_000L,
+            todayOpenCount = 1,
+            groups = emptyList(),
+            sessionState = session,
+            todayPass = null,
+            bedtimeGlobalEnabled = false,
+            bedtimeStartMinute = 22 * 60,
+            bedtimeEndMinute = 7 * 60,
+            currentMinuteOfDay = 14 * 60,
+            elapsedNowMs = 100_000L,
+            isNeverLock = false,
+            debugUnlocked = false
+        )
+        assertTrue(eval is LockEvaluation.Locked)
+        val locked = eval as LockEvaluation.Locked
+        assertEquals(300_000L, locked.unlockTargetElapsedMs)
+        assertEquals(10 * 60_000L, locked.unlockWindowMs)
+    }
 }

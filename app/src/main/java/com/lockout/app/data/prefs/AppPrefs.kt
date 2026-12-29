@@ -50,7 +50,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getLong(KEY_CLOCK_SPOOF_OFFSET, 0L)
         set(value) = prefs.edit().putLong(KEY_CLOCK_SPOOF_OFFSET, value).apply()
 
-    // Debug-only fake day offset (ignored completely in release builds)
+    // TEMP testing mode (tracked in CLEANUP_LIST.md; remove before final lock-down)
+    var tempDevMenuUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_TEMP_DEV_MENU, false)
+        set(value) = prefs.edit().putBoolean(KEY_TEMP_DEV_MENU, value).apply()
+    // Fake day offset for testing
     var debugDayOffset: Int
         get() = prefs.getInt(KEY_DEBUG_DAY_OFFSET, 0)
         set(value) = prefs.edit().putInt(KEY_DEBUG_DAY_OFFSET, value).apply()
@@ -286,6 +290,7 @@ class AppPrefs(context: Context) {
         private const val KEY_CLOCK_TAMPERED = "clock_tampered"
         private const val KEY_CLOCK_SPOOF_OFFSET = "clock_spoof_offset"
         private const val KEY_DEBUG_DAY_OFFSET = "debug_day_offset"
+        private const val KEY_TEMP_DEV_MENU = "temp_dev_menu"
         private const val KEY_BEDTIME_ENABLED = "bedtime_enabled"
         private const val KEY_BEDTIME_START_MIN = "bedtime_start_min"
         private const val KEY_BEDTIME_END_MIN = "bedtime_end_min"

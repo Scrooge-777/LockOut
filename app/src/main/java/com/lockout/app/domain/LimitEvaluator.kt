@@ -23,7 +23,9 @@ sealed class LockEvaluation {
         val detailMessage: String,
         val unlockInfo: String,
         val todayUsageMillis: Long,
-        val canUsePass: Boolean
+        val canUsePass: Boolean,
+        val unlockTargetElapsedMs: Long? = null,
+        val unlockWindowMs: Long? = null
     ) : LockEvaluation()
 }
 
@@ -142,13 +144,16 @@ object LimitEvaluator {
         // 6. Per-sitting (session) cooldown & sitting limit
         if (rule != null && rule.isEnabled && rule.sessionLimitMinutes != null && sessionState != null) {
             if (sessionState.cooldownUntilElapsedMs > elapsedNowMs) {
-                val leftMin = ((sessionState.cooldownUntilElapsedMs - elapsedNowMs) / 60_000L) + 1L
+                val leftMs = (sessionState.cooldownUntilElapsedMs - elapsedNowMs).coerceAtLeast(0L)
+                val leftMin = (leftMs / 60_000L) + 1L
                 return LockEvaluation.Locked(
                     reason = LockReason.SESSION_COOLDOWN,
                     detailMessage = "Session cooldown active",
                     unlockInfo = "Unlocks in ${leftMin}m",
                     todayUsageMillis = todayUsageMillis,
-                    canUsePass = canUsePass
+                    canUsePass = canUsePass,
+                    unlockTargetElapsedMs = sessionState.cooldownUntilElapsedMs,
+                    unlockWindowMs = (rule.sessionCooldownMinutes ?: 10) * 60_000L
                 )
             }
             val sittingLimitMs = rule.sessionLimitMinutes * 60_000L

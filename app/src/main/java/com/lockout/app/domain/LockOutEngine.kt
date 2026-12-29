@@ -17,6 +17,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
+data class FastLockEntry(
+    val packageName: String,
+    val appLabel: String,
+    val eval: LockEvaluation.Locked,
+    val cachedAtElapsedMs: Long,
+    val cachedAtEpochDay: Long
+)
+
 class LockOutEngine(
     private val context: Context,
     private val db: LockOutDatabase,
@@ -25,6 +33,7 @@ class LockOutEngine(
     private val usageTracker: UsageTracker
 ) {
     private val pauseGraceUntilElapsed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val fastLockCache = java.util.concurrent.ConcurrentHashMap<String, FastLockEntry>()
     @Volatile
     private var cachedDomainRules: List<AppRuleEntity>? = null
     @Volatile
@@ -33,6 +42,65 @@ class LockOutEngine(
     fun invalidateRuleCaches() {
         cachedDomainRules = null
         cachedDomainRulesAtMs = 0L
+        fastLockCache.clear()
+    }
+
+    /**
+     * Zero-latency (< 0.1ms) in-memory check used synchronously by AccessibilityService
+     * so locked apps are covered in ~1 frame before drawing.
+     */
+    fun peekFastLocked(packageName: String): FastLockEntry? {
+        if (isDebugUnlockedNow()) return null
+        val entry = fastLockCache[packageName] ?: return null
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val epochDay = clockGuard.currentEpochDay()
+        if (entry.cachedAtEpochDay != epochDay) {
+            fastLockCache.remove(packageName)
+            return null
+        }
+        val targetElapsed = entry.eval.unlockTargetElapsedMs
+        if (targetElapsed != null && targetElapsed > 0L && elapsedNow >= targetElapsed) {
+            fastLockCache.remove(packageName)
+            return null
+        }
+        // Cache entries remain fresh for 15s (background monitor refreshes every 1s)
+        if (elapsedNow - entry.cachedAtElapsedMs > 15_000L) {
+            fastLockCache.remove(packageName)
+            return null
+        }
+        return entry
+    }
+
+    suspend fun refreshFastLockCache() = withContext(Dispatchers.IO) {
+        if (isDebugUnlockedNow()) {
+            fastLockCache.clear()
+            return@withContext
+        }
+        val pm = context.packageManager
+        val candidates = mutableSetOf<String>()
+        db.appRuleDao().getAll().filter { it.isEnabled }.forEach { candidates.add(it.packageName) }
+        db.appGroupDao().getAllMembers().forEach { candidates.add(it.packageName) }
+        db.quarantinedAppDao().getActive().forEach { candidates.add(it.packageName) }
+
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val epochDay = clockGuard.currentEpochDay()
+        for (pkg in candidates) {
+            val eval = evaluatePackage(pkg)
+            if (eval is LockEvaluation.Locked) {
+                val label = runCatching {
+                    val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        pm.getApplicationInfo(pkg, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getApplicationInfo(pkg, 0)
+                    }
+                    pm.getApplicationLabel(info).toString()
+                }.getOrDefault(pkg)
+                fastLockCache[pkg] = FastLockEntry(pkg, label, eval, elapsedNow, epochDay)
+            } else {
+                fastLockCache.remove(pkg)
+            }
+        }
     }
 
     fun allowAfterPause(packageName: String, durationMinutes: Int = 5) {
@@ -77,13 +145,15 @@ class LockOutEngine(
         allowAfterPause(packageName, clamped)
     }
 
+    private fun isDeveloperBypassAllowed(): Boolean = BuildConfig.DEBUG || prefs.tempDevMenuUnlocked
+
     fun isDebugUnlockedNow(): Boolean {
-        if (!BuildConfig.DEBUG) return false
+        if (!isDeveloperBypassAllowed()) return false
         return SystemClock.elapsedRealtime() < prefs.debugUnlockAllUntilElapsedMs
     }
 
     fun debugUnlockRemainingMillis(): Long {
-        if (!BuildConfig.DEBUG) return 0L
+        if (!isDeveloperBypassAllowed()) return 0L
         return LiveTimerMath.debugUnlockRemainingMillis(
             untilElapsedMs = prefs.debugUnlockAllUntilElapsedMs,
             nowElapsedMs = SystemClock.elapsedRealtime()
@@ -91,8 +161,9 @@ class LockOutEngine(
     }
 
     fun triggerDebugUnlockAll(minutes: Int = 30) {
-        if (!BuildConfig.DEBUG) return
+        if (!isDeveloperBypassAllowed()) return
         prefs.debugUnlockAllUntilElapsedMs = SystemClock.elapsedRealtime() + minutes * 60_000L
+        fastLockCache.clear()
     }
 
     fun clearDebugUnlockAll() {
@@ -342,18 +413,21 @@ class LockOutEngine(
         ) {
             val focusGroupIds = BlockingFeaturesMath.parseLongCsv(prefs.focusGroupIdsCsv)
             if (memberGroupIds.any { it in focusGroupIds }) {
-                val remMin = (BlockingFeaturesMath.focusRemainingMillis(
+                val remMs = BlockingFeaturesMath.focusRemainingMillis(
                     prefs.focusActiveUntilElapsedMs,
                     prefs.focusActiveUntilWallMs,
                     elapsedNow,
                     nowWallMs
-                ) / 60_000L) + 1L
+                )
+                val remMin = (remMs / 60_000L) + 1L
                 return@withContext LockEvaluation.Locked(
                     reason = LockReason.GROUP_TIME_LIMIT,
                     detailMessage = prefs.focusLabel.ifBlank { "Focus Now active" },
                     unlockInfo = "Unlocks in ${remMin}m",
                     todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
-                    canUsePass = false
+                    canUsePass = false,
+                    unlockTargetElapsedMs = elapsedNow + remMs,
+                    unlockWindowMs = remMs.coerceAtLeast(15 * 60_000L)
                 )
             }
         }
@@ -393,19 +467,22 @@ class LockOutEngine(
                 memberGroupIds.isNotEmpty() ||
                 packageName in BlockingFeaturesMath.parseStringCsv(prefs.morningLockPackagesCsv)
             if (restrictedForMorning) {
-                val remMin = (BlockingFeaturesMath.morningLockRemainingMillis(
+                val remMs = BlockingFeaturesMath.morningLockRemainingMillis(
                     prefs.morningLockMinutes,
                     prefs.firstUnlockElapsedMs,
                     prefs.firstUnlockWallMs,
                     elapsedNow,
                     nowWallMs
-                ) / 60_000L) + 1L
+                )
+                val remMin = (remMs / 60_000L) + 1L
                 return@withContext LockEvaluation.Locked(
                     reason = LockReason.BEDTIME,
                     detailMessage = "Morning lock active",
                     unlockInfo = "Unlocks in ${remMin}m",
                     todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
-                    canUsePass = false
+                    canUsePass = false,
+                    unlockTargetElapsedMs = elapsedNow + remMs,
+                    unlockWindowMs = prefs.morningLockMinutes * 60_000L
                 )
             }
         }
@@ -447,7 +524,7 @@ class LockOutEngine(
         val sessionState = db.sessionStateDao().get(packageName)
         val pass = db.dailyPassDao().getPass(epochDay, packageName)
 
-        LimitEvaluator.evaluate(
+        val eval = LimitEvaluator.evaluate(
             rule = rule,
             todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
             todayOpenCount = appUsage?.openCount ?: 0,
@@ -462,6 +539,16 @@ class LockOutEngine(
             isNeverLock = false,
             debugUnlocked = false
         )
+        if (eval is LockEvaluation.Locked) {
+            fastLockCache[packageName] = FastLockEntry(
+                packageName = packageName,
+                appLabel = rule?.appLabel ?: packageName,
+                eval = eval,
+                cachedAtElapsedMs = elapsedNow,
+                cachedAtEpochDay = epochDay
+            )
+        }
+        eval
     }
 
     /**
@@ -509,6 +596,7 @@ class LockOutEngine(
                 expiresAtElapsedMs = now + LimitEvaluator.PASS_DURATION_MS
             )
         )
+        fastLockCache.remove(packageName)
         true
     }
 

@@ -119,18 +119,24 @@ fun RollingTimeText(
     val context = LocalContext.current
     val noAnim = remember(context) { areAnimationsRemoved(context) }
 
-    if (noAnim) {
+    if (noAnim || text.length > 12) {
         Text(text = text, style = style, color = color)
     } else {
-        AnimatedContent(
-            targetState = text,
-            transitionSpec = {
-                (slideInVertically(tween(180)) { it / 2 } + fadeIn(tween(180)))
-                    .togetherWith(slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(180)))
-            },
-            label = "rollingDigits"
-        ) { value ->
-            Text(text = value, style = style, color = color)
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            text.forEachIndexed { idx, ch ->
+                androidx.compose.runtime.key(idx) {
+                    AnimatedContent(
+                        targetState = ch,
+                        transitionSpec = {
+                            (slideInVertically(tween(150)) { it / 2 } + fadeIn(tween(150)))
+                                .togetherWith(slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(150)))
+                        },
+                        label = "digit_$idx"
+                    ) { digit ->
+                        Text(text = digit.toString(), style = style, color = color)
+                    }
+                }
+            }
         }
     }
 }

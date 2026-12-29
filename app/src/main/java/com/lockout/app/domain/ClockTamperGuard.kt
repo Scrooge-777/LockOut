@@ -119,13 +119,16 @@ class ClockTamperGuard(private val prefs: AppPrefs) {
         return next
     }
 
+    private val devTestingActive: Boolean
+        get() = com.lockout.app.BuildConfig.DEBUG || prefs.tempDevMenuUnlocked // TEMP tracked in CLEANUP_LIST.md
+
     fun currentEpochDay(
         wallNowMs: Long = System.currentTimeMillis(),
         elapsedNowMs: Long = SystemClock.elapsedRealtime(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
         val base = evalAndPersist(wallNowMs, elapsedNowMs, zoneId).effectiveEpochDay
-        return if (com.lockout.app.BuildConfig.DEBUG) base + prefs.debugDayOffset.toLong() else base
+        return if (devTestingActive) base + prefs.debugDayOffset.toLong() else base
     }
 
     fun currentEpochMillis(
@@ -134,13 +137,13 @@ class ClockTamperGuard(private val prefs: AppPrefs) {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
         val base = evalAndPersist(wallNowMs, elapsedNowMs, zoneId).effectiveWallMs
-        return if (com.lockout.app.BuildConfig.DEBUG && prefs.debugDayOffset != 0) {
+        return if (devTestingActive && prefs.debugDayOffset != 0) {
             base + prefs.debugDayOffset.toLong() * 86_400_000L
         } else base
     }
 
     fun resetDebugClockBypass() {
-        if (!com.lockout.app.BuildConfig.DEBUG) return
+        if (!devTestingActive) return
         prefs.clockTampered = false
         prefs.clockSpoofOffsetMs = 0L
         prefs.effectiveEpochDay = -1L

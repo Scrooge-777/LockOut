@@ -23,9 +23,12 @@ class LockOutAccessibilityService : AccessibilityService() {
     private var lastCheckedUrlAtMs = 0L
     private var lastTamperCheckAtMs = 0L
     private var lastWindowScanAtMs = 0L
+    private var instantLockOverlay: com.lockout.app.ui.lock.InstantLockOverlay? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
+        instantLockOverlay = com.lockout.app.ui.lock.InstantLockOverlay(this).also { it.warmUp() }
         val app = application as? LockOutApp ?: return
         if (app.prefs.onboardingCompleted) {
             MonitorForegroundService.start(this)
@@ -44,6 +47,23 @@ class LockOutAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (pkg != packageName && pkg != "com.android.systemui") {
                 currentForegroundPackage = pkg
+            }
+        }
+
+        // 0. Instant zero-flash lock shield (synchronous in-memory O(1) lookup, ZERO SQLite delay!)
+        if (pkg != packageName &&
+            pkg != "com.android.systemui" &&
+            !NeverLockAllowlist.isNeverLock(this, pkg) &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && pkg != previousPkg))
+        ) {
+            val fast = app.engine.peekFastLocked(pkg)
+            if (fast != null) {
+                currentForegroundPackage = pkg
+                instantLockOverlay?.show(fast.appLabel, fast.eval.detailMessage)
+                launchLockScreen(pkg, fast.eval, null, fast.appLabel)
+                return
             }
         }
 
@@ -181,22 +201,26 @@ class LockOutAccessibilityService : AccessibilityService() {
         return sb.toString()
     }
 
-    private fun launchLockScreen(pkg: String, eval: LockEvaluation.Locked, blockedUrl: String?) {
+    private fun launchLockScreen(pkg: String, eval: LockEvaluation.Locked, blockedUrl: String?, labelOverride: String? = null) {
         onLockScreenShown(pkg)
+        val label = labelOverride ?: resolveLabel(pkg)
+        instantLockOverlay?.show(label, eval.detailMessage)
         (application as? LockOutApp)?.prefs?.let { prefs ->
             prefs.lastLockFiredEpochMs = System.currentTimeMillis()
-            prefs.lastLockFiredPkg = resolveLabel(pkg)
+            prefs.lastLockFiredPkg = label
         }
         LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(
             context = this,
             packageName = pkg,
-            appLabel = resolveLabel(pkg),
+            appLabel = label,
             detail = eval.detailMessage,
             unlockInfo = eval.unlockInfo,
             todayUsageMillis = eval.todayUsageMillis,
             canUsePass = eval.canUsePass,
-            blockedUrl = blockedUrl
+            blockedUrl = blockedUrl,
+            unlockTargetElapsedMs = eval.unlockTargetElapsedMs ?: 0L,
+            unlockWindowMs = eval.unlockWindowMs ?: 0L
         )
     }
 
@@ -217,11 +241,21 @@ class LockOutAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        instantLockOverlay?.destroy()
+        instantLockOverlay = null
+        if (instance === this) instance = null
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        @Volatile
+        private var instance: LockOutAccessibilityService? = null
+
+        fun dismissInstantOverlay() {
+            instance?.instantLockOverlay?.dismiss()
+        }
+
         @Volatile
         var currentForegroundPackage: String? = null
             private set
