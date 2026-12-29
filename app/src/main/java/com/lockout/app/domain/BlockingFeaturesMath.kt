@@ -37,10 +37,10 @@ object BlockingFeaturesMath {
         nowWallMs: Long
     ): Boolean {
         if (untilElapsedMs <= 0L && untilWallMs <= 0L) return false
-        // Handle post-reboot by falling back to persisted wall timestamp
+        // Elapsed monotonic clock always takes priority in the same boot session (immune to Date & Time tampering).
+        // Fall back to monotonic wallMs only across reboot (when elapsedRealtime was reset below untilElapsedMs).
         return if (untilElapsedMs > 0L && nowElapsedMs < untilElapsedMs) {
-            // Detect if reboot reset elapsedRealtime far below anchor (use wall fallback if available)
-            if (untilWallMs > 0L && nowWallMs >= untilWallMs) false else true
+            true
         } else {
             untilWallMs > 0L && nowWallMs < untilWallMs
         }
@@ -53,10 +53,13 @@ object BlockingFeaturesMath {
         nowWallMs: Long
     ): Long {
         if (!isFocusNowActive(untilElapsedMs, untilWallMs, nowElapsedMs, nowWallMs)) return 0L
-        return if (untilWallMs > 0L && untilWallMs > nowWallMs) {
-            untilWallMs - nowWallMs
+        val elapsedRem = (untilElapsedMs - nowElapsedMs).coerceAtLeast(0L)
+        val wallRem = (untilWallMs - nowWallMs).coerceAtLeast(0L)
+        return if (untilElapsedMs > 0L && nowElapsedMs < untilElapsedMs) {
+            // Within same boot session, never exceed initial wall duration and trust monotonic elapsed
+            if (wallRem > 0L) minOf(elapsedRem, wallRem.coerceAtLeast(elapsedRem)) else elapsedRem
         } else {
-            (untilElapsedMs - nowElapsedMs).coerceAtLeast(0L)
+            wallRem
         }
     }
 

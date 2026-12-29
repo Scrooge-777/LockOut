@@ -70,13 +70,14 @@ class MonitorForegroundService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         var lastRolloverCheckMs = 0L
         var lastRolloverEpochDay = -1L
+        var lastInteractiveSampleElapsedMs = 0L
 
         loopJob = serviceScope.launch {
             while (isActive) {
                 runCatching {
                     val nowElapsed = SystemClock.elapsedRealtime()
-                    val nowWall = System.currentTimeMillis()
-                    val currentDay = app.clockGuard.currentEpochDay()
+                    val nowWall = app.clockGuard.currentEpochMillis(elapsedNowMs = nowElapsed)
+                    val currentDay = app.clockGuard.currentEpochDay(elapsedNowMs = nowElapsed)
 
                     // R4: Record live engine heartbeat
                     app.prefs.lastHeartbeatElapsedMs = nowElapsed
@@ -90,6 +91,7 @@ class MonitorForegroundService : Service() {
                     }
 
                     if (!pm.isInteractive) {
+                        lastInteractiveSampleElapsedMs = 0L
                         com.lockout.app.domain.GrayscaleController.restoreIfOwned(this@MonitorForegroundService, app.prefs)
                         countdownOverlay.dismiss()
                         warningPkg = null
@@ -98,6 +100,18 @@ class MonitorForegroundService : Service() {
                         delay(2000L)
                         return@runCatching
                     }
+
+                    // If wall clock or timezone was tampered, accrue foreground time monotonically from elapsedRealtime
+                    val sampleFg = LockOutAccessibilityService.currentForegroundPackage ?: lastForegroundPkg
+                    if (app.clockGuard.isClockOrTimezoneTampered(elapsedNowMs = nowElapsed) &&
+                        lastInteractiveSampleElapsedMs > 0L &&
+                        sampleFg != null &&
+                        sampleFg != packageName
+                    ) {
+                        val delta = (nowElapsed - lastInteractiveSampleElapsedMs).coerceIn(0L, 5_000L)
+                        app.usageTracker.accrueMonotonicDelta(sampleFg, delta)
+                    }
+                    lastInteractiveSampleElapsedMs = nowElapsed
 
                     // 1-second usage refresh while screen is interactive so limits fire accurately (<= 2s)
                     val summary = app.usageTracker.refreshTodayUsage()

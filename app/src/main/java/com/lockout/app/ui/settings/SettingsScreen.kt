@@ -87,7 +87,10 @@ fun SettingsScreen(
     isSettingsDay: Boolean,
     debugUnlocked: Boolean,
     debugUnlockRemainingMillis: Long = 0L,
+    debugDayOffset: Int = 0,
     onToggleDebugUnlock: () -> Unit,
+    onShiftDebugDay: (Int) -> Unit = {},
+    onResetDebugDateAndClock: () -> Unit = {},
     onUpdateTheme: (ThemeMode, Boolean, Long) -> Unit,
     onUpdateBedtime: (Boolean, Int, Int) -> Unit,
     onUpdateNewOptions: (Boolean, Int, Boolean, Boolean) -> Unit,
@@ -420,6 +423,21 @@ fun SettingsScreen(
                                     "Unlock Everything (30m)"
                                 }
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onShiftDebugDay(1) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text("+1 Test Day (${debugDayOffset}d)") }
+                            OutlinedButton(
+                                onClick = onResetDebugDateAndClock,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text("Reset Clock") }
                         }
                     }
                 }

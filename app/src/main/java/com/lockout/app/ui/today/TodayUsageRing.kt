@@ -100,9 +100,9 @@ fun TodayUsageRingCard(
             .fillMaxWidth()
             .v2Card(24.dp)
             .then(if (onOpenBreakdown != null) Modifier.clickable(onClickLabel = "Open screen time breakdown", onClick = onOpenBreakdown) else Modifier)
-            .padding(horizontal = 18.dp, vertical = 20.dp),
+            .padding(horizontal = 14.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Precompute animated thickness & alpha for every segment
         val strokeWidths = segments.map { seg ->
@@ -275,7 +275,7 @@ fun TodayUsageRingCard(
                 segments.chunked(2).forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         pair.forEach { seg ->
                             val isSelected = selectedKey == seg.key
@@ -283,7 +283,7 @@ fun TodayUsageRingCard(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
                                         if (isSelected) Color(seg.colorArgb).copy(alpha = 0.14f)
                                         else Color.Transparent
@@ -291,19 +291,19 @@ fun TodayUsageRingCard(
                                     .clickable {
                                         selectedKey = if (selectedKey == seg.key) null else seg.key
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 5.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
                                         .background(Color(seg.colorArgb).copy(alpha = if (isDimmed) 0.35f else 1f))
                                 )
-                                Spacer(Modifier.width(7.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = seg.label,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDimmed) 0.45f else 1f),
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
@@ -313,7 +313,7 @@ fun TodayUsageRingCard(
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = formatQuietDuration(seg.usageMillis),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isDimmed) 0.45f else 1f),
                                     maxLines = 1
                                 )
@@ -351,13 +351,6 @@ fun TodayUsageRingCard(
                     textAlign = TextAlign.Center
                 )
             }
-        }
-        if (onOpenBreakdown != null) {
-            Text(
-                text = "Tap card for breakdown ›",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

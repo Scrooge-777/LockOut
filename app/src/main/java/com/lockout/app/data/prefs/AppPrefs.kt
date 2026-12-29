@@ -42,6 +42,19 @@ class AppPrefs(context: Context) {
         get() = prefs.getString(KEY_ANCHOR_ZONE_ID, null)
         set(value) = prefs.edit().putString(KEY_ANCHOR_ZONE_ID, value).apply()
 
+    var clockTampered: Boolean
+        get() = prefs.getBoolean(KEY_CLOCK_TAMPERED, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLOCK_TAMPERED, value).apply()
+
+    var clockSpoofOffsetMs: Long
+        get() = prefs.getLong(KEY_CLOCK_SPOOF_OFFSET, 0L)
+        set(value) = prefs.edit().putLong(KEY_CLOCK_SPOOF_OFFSET, value).apply()
+
+    // Debug-only fake day offset (ignored completely in release builds)
+    var debugDayOffset: Int
+        get() = prefs.getInt(KEY_DEBUG_DAY_OFFSET, 0)
+        set(value) = prefs.edit().putInt(KEY_DEBUG_DAY_OFFSET, value).apply()
+
     // Bedtime settings
     var bedtimeEnabled: Boolean
         get() = prefs.getBoolean(KEY_BEDTIME_ENABLED, false)
@@ -270,6 +283,9 @@ class AppPrefs(context: Context) {
         private const val KEY_ANCHOR_WALL_MS = "anchor_wall_ms"
         private const val KEY_ANCHOR_ELAPSED_MS = "anchor_elapsed_ms"
         private const val KEY_ANCHOR_ZONE_ID = "anchor_zone_id"
+        private const val KEY_CLOCK_TAMPERED = "clock_tampered"
+        private const val KEY_CLOCK_SPOOF_OFFSET = "clock_spoof_offset"
+        private const val KEY_DEBUG_DAY_OFFSET = "debug_day_offset"
         private const val KEY_BEDTIME_ENABLED = "bedtime_enabled"
         private const val KEY_BEDTIME_START_MIN = "bedtime_start_min"
         private const val KEY_BEDTIME_END_MIN = "bedtime_end_min"

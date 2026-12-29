@@ -46,8 +46,12 @@ class BootAndPackageReceiver : BroadcastReceiver() {
 
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED -> {
-                // Evaluate against monotonic elapsedRealtime so clock changes cannot reset anything
+                // Evaluate immediately against monotonic elapsedRealtime so clock changes cannot reset anything
+                app.clockGuard.isClockOrTimezoneTampered()
                 app.clockGuard.currentEpochDay()
+                if (app.prefs.onboardingCompleted) {
+                    MonitorForegroundService.start(context)
+                }
             }
 
             Intent.ACTION_PACKAGE_ADDED -> {

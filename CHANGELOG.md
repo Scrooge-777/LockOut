@@ -2,6 +2,19 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.0.1] — 2026-12-29 (Clock & Timezone Hardening + Debug Test Tools · 3.1 MB)
+### Fixed / Added
+- **Air-tight Date & Time protection (`ClockTamperGuard.kt`, `UsageTracker.kt`, `BlockingFeaturesMath.kt`, `MonitorForegroundService.kt`, `LockScreenActivity.kt`, `TodayScreen.kt`, `AppDetailAndLimitSheet.kt`, `HealthScreen.kt`, `MainActivity.kt`):**
+  - Replaced raw `System.currentTimeMillis()` / `ZoneId.systemDefault()` in every unlock countdown, `Focus Now`, `Morning Lock`, `UsageTracker`, and `LockScreenActivity` with monotonic **`ClockTamperGuard.currentEpochMillis()`** and **`pinnedZoneId()`**.
+  - Added high-water `maxOf` merge + monotonic `elapsedRealtime` delta tracking (`accrueMonotonicDelta`) so setting the phone clock forward/backward or changing timezone **never** shrinks usage to `0m`, freezes counting, or cancels active blocks.
+  - Persists detected `spoofOffsetMs` across reboots so changing date forward + rebooting cannot skip to Settings Day.
+  - Displays an honest **`Clock or timezone changed`** protected-timer banner on Today and Health.
+- **Ring card polish (`TodayUsageRing.kt`):** removed extra `"Tap card for breakdown ›"` clutter line while keeping whole-card tap to Breakdown, and tightened 2-column legend spacing so names fit cleanly.
+- **Debug-only test controls (`BuildConfig.DEBUG` only, verified absent in release):** expanded **Settings → Developer** with **`+1 Test Day`**, **`Reset Clock`**, and Settings Day bypass during `Unlock Everything (30m)` for safe testing without changing device clock.
+- **Verified:** **29/29** unit tests passing, `lintVitalRelease` clean, **`NO_DEBUG_BYPASS_IN_RELEASE_OK`** on release `classes.dex`, **`3.1 MB`** APK.
+
+---
+
 ## [v3.0.0] — 2026-12-28 (Full v3 Upgrade · Real Release Signing · 3.1 MB)
 ### Added / Changed
 - **Phase 1 (`R1–R4`):** Pure `UsageEventReplayer.kt` (midnight clipping, multi-activity merging, stale-app closing); **Room DB v4 → v5 (`MIGRATION_4_5`)** adding `hourly_usage`, `schedules`, `quarantined_apps`, `replacement_tasks`; **13-month (395-day)** daily retention & **30-day** hourly detail retention; safe fallback when Usage Access is off or `queryEvents` returns null (never resets limits); **`HealthScreen.kt`** with live heartbeat, last lock fired, Samsung battery status, and Fix buttons.

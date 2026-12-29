@@ -136,7 +136,9 @@ class MainActivity : ComponentActivity() {
                 var debugUnlockRemainingMs by remember { mutableStateOf(app.engine.debugUnlockRemainingMillis()) }
                 var usageCapturedElapsedMs by remember { mutableStateOf(0L) }
                 var nowElapsedMs by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-                var nowEpochMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                var nowEpochMs by remember { mutableStateOf(app.clockGuard.currentEpochMillis()) }
+                var clockZoneId by remember { mutableStateOf(app.clockGuard.pinnedZoneId()) }
+                var clockTampered by remember { mutableStateOf(app.clockGuard.isClockOrTimezoneTampered()) }
                 var activeForegroundPkg by remember { mutableStateOf(LockOutAccessibilityService.currentForegroundPackage) }
 
                 var bedtimeEnabled by remember { mutableStateOf(app.prefs.bedtimeEnabled) }
@@ -186,7 +188,9 @@ class MainActivity : ComponentActivity() {
                     debugUnlocked = app.engine.isDebugUnlockedNow()
                     debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
                     nowElapsedMs = SystemClock.elapsedRealtime()
-                    nowEpochMs = System.currentTimeMillis()
+                    nowEpochMs = app.clockGuard.currentEpochMillis(elapsedNowMs = nowElapsedMs)
+                    clockZoneId = app.clockGuard.pinnedZoneId()
+                    clockTampered = app.clockGuard.isClockOrTimezoneTampered(elapsedNowMs = nowElapsedMs)
                     activeForegroundPkg = LockOutAccessibilityService.currentForegroundPackage
                     scope.launch {
                         val epochDay = app.clockGuard.currentEpochDay()
@@ -274,7 +278,9 @@ class MainActivity : ComponentActivity() {
                         delay(1000L)
                         tick++
                         nowElapsedMs = SystemClock.elapsedRealtime()
-                        nowEpochMs = System.currentTimeMillis()
+                        nowEpochMs = app.clockGuard.currentEpochMillis(elapsedNowMs = nowElapsedMs)
+                        clockZoneId = app.clockGuard.pinnedZoneId()
+                        clockTampered = app.clockGuard.isClockOrTimezoneTampered(elapsedNowMs = nowElapsedMs)
                         debugUnlocked = app.engine.isDebugUnlockedNow()
                         debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
                         activeForegroundPkg = LockOutAccessibilityService.currentForegroundPackage
@@ -286,7 +292,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val epochDay = app.clockGuard.currentEpochDay()
-                val isSettingsDay = SettingsDayPolicy.isSettingsDay(
+                val isSettingsDay = (BuildConfig.DEBUG && debugUnlocked) || SettingsDayPolicy.isSettingsDay(
                     LocalDate.ofEpochDay(epochDay),
                     settingsDay
                 )
@@ -333,9 +339,11 @@ class MainActivity : ComponentActivity() {
 
                     showHealth -> com.lockout.app.ui.settings.HealthScreen(
                         permissions = permissions,
+                        lastHeartbeatElapsedMs = app.prefs.lastHeartbeatElapsedMs,
                         lastHeartbeatEpochMs = app.prefs.lastHeartbeatEpochMs,
                         lastLockFiredEpochMs = app.prefs.lastLockFiredEpochMs,
                         lastLockFiredPkg = app.prefs.lastLockFiredPkg,
+                        isClockTampered = clockTampered,
                         isDeviceOwner = com.lockout.app.domain.DeviceOwnerManager.isDeviceOwner(this),
                         hasWriteSecureSettings = com.lockout.app.domain.GrayscaleController.hasPermission(this),
                         onOpenOnboarding = {
@@ -409,11 +417,24 @@ class MainActivity : ComponentActivity() {
                         isSettingsDay = isSettingsDay,
                         debugUnlocked = debugUnlocked,
                         debugUnlockRemainingMillis = debugUnlockRemainingMs,
+                        debugDayOffset = app.prefs.debugDayOffset,
                         onToggleDebugUnlock = {
                             if (app.engine.isDebugUnlockedNow()) app.engine.clearDebugUnlockAll()
                             else app.engine.triggerDebugUnlockAll(30)
                             debugUnlocked = app.engine.isDebugUnlockedNow()
                             debugUnlockRemainingMs = app.engine.debugUnlockRemainingMillis()
+                        },
+                        onShiftDebugDay = { delta ->
+                            if (BuildConfig.DEBUG) {
+                                app.prefs.debugDayOffset += delta
+                                refreshAll()
+                            }
+                        },
+                        onResetDebugDateAndClock = {
+                            if (BuildConfig.DEBUG) {
+                                app.clockGuard.resetDebugClockBypass()
+                                refreshAll()
+                            }
                         },
                         onUpdateTheme = { mode, dyn, accent ->
                             themeMode = mode
@@ -539,6 +560,8 @@ class MainActivity : ComponentActivity() {
                                     usageCapturedElapsedMs = usageCapturedElapsedMs,
                                     nowElapsedMs = nowElapsedMs,
                                     nowEpochMs = nowEpochMs,
+                                    clockZoneId = clockZoneId,
+                                    isClockTampered = clockTampered,
                                     activeForegroundPackage = activeForegroundPkg,
                                     onResumeFromDebug = {
                                         app.engine.clearDebugUnlockAll()
@@ -653,6 +676,7 @@ class MainActivity : ComponentActivity() {
                         effectiveLimit = effLimit,
                         todayEpochDay = epochDay,
                         nowEpochMs = nowEpochMs,
+                        clockZoneId = clockZoneId,
                         isAppActiveNow = isAppActive,
                         limitHistory = inspectedHistory,
                         isSettingsDay = isSettingsDay,

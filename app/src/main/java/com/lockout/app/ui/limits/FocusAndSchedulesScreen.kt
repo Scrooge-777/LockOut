@@ -195,7 +195,7 @@ fun FocusAndSchedulesScreen(
                                 val durMs = focusDurationMin * 60_000L
                                 prefs.focusGroupIdsCsv = selectedGroupIds.joinToString(",")
                                 prefs.focusActiveUntilElapsedMs = SystemClock.elapsedRealtime() + durMs
-                                prefs.focusActiveUntilWallMs = System.currentTimeMillis() + durMs
+                                prefs.focusActiveUntilWallMs = nowEpochMs + durMs
                                 prefs.focusLabel = "Focus Now (${focusDurationMin}m)"
                                 scope.launch { snackbar.showSnackbar("Focus Now started for ${focusDurationMin}m") }
                             },

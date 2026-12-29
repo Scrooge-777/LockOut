@@ -62,12 +62,13 @@ class UsageTracker(
     private var lastKnownSummary: TodayUsageSummary? = null
 
     suspend fun refreshTodayUsage(): TodayUsageSummary = withContext(Dispatchers.IO) {
-        val zone = ZoneId.systemDefault()
+        val zone = clockGuard.pinnedZoneId()
         val epochDay = clockGuard.currentEpochDay(zoneId = zone)
         val today = LocalDate.ofEpochDay(epochDay)
         val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val nowMs = System.currentTimeMillis()
+        val nowMs = clockGuard.currentEpochMillis(zoneId = zone)
+        val isClockTampered = clockGuard.isClockOrTimezoneTampered()
         val clampedEndMs = minOf(nowMs, endOfDayMs)
 
         // R2: Retain daily totals for 13 months (~395 days); retain hourly & detail tables for 30 days
@@ -110,19 +111,50 @@ class UsageTracker(
         }
 
         val excludedPackages = resolveExcludedPackages()
-        backfillPast6DaysIfNeeded(epochDay, zone, excludedPackages, nowMs)
-        val rawEvents = queryRawEvents(startOfDayMs, clampedEndMs)
-        // R3: If queryEvents returned null (e.g. locked device / binder blip), keep last known usage safely
+        if (!isClockTampered) {
+            backfillPast6DaysIfNeeded(epochDay, zone, excludedPackages, nowMs)
+        }
+        val existingDbRows = db.dailyUsageDao().getForDay(epochDay).associateBy { it.packageName }
+        val existingHourlyRows = db.hourlyUsageDao().getForDay(epochDay).associateBy { it.hour to it.packageName }
+
+        // If clock/timezone is actively tampered, UsageEvents carry spoofed wall timestamps and cannot be trusted cleanly;
+        // preserve high-water Room rows (updated second-by-second by accrueMonotonicDelta) without losing or resetting usage.
+        val rawEvents = if (isClockTampered) null else queryRawEvents(startOfDayMs, clampedEndMs)
+        if (rawEvents == null && existingDbRows.isNotEmpty()) {
+            val pm = context.packageManager
+            val snapshots = existingDbRows.values
+                .filter { it.packageName !in excludedPackages && it.foregroundMillis > 0L }
+                .sortedByDescending { it.foregroundMillis }
+                .map { item ->
+                    AppUsageSnapshot(
+                        packageName = item.packageName,
+                        appLabel = resolveAppLabel(pm, item.packageName),
+                        foregroundMillis = item.foregroundMillis,
+                        openCount = item.openCount,
+                        isNeverLock = NeverLockAllowlist.isNeverLock(context, item.packageName)
+                    )
+                }
+            val summary = TodayUsageSummary(
+                epochDay = epochDay,
+                totalForegroundMillis = snapshots.sumOf { it.foregroundMillis },
+                phoneUnlocks = db.dailyStatsDao().getForDay(epochDay)?.phoneUnlocks ?: 0,
+                currentForegroundPackage = null,
+                apps = snapshots,
+                dataUnavailable = !isClockTampered
+            )
+            lastKnownSummary = summary
+            return@withContext summary
+        }
         if (rawEvents == null) {
             val fallback = lastKnownSummary?.takeIf { it.epochDay == epochDay }
-            if (fallback != null) return@withContext fallback.copy(dataUnavailable = true)
+            if (fallback != null) return@withContext fallback.copy(dataUnavailable = !isClockTampered)
             return@withContext TodayUsageSummary(
                 epochDay = epochDay,
-                totalForegroundMillis = db.dailyUsageDao().getForDay(epochDay).sumOf { it.foregroundMillis },
+                totalForegroundMillis = 0L,
                 phoneUnlocks = db.dailyStatsDao().getForDay(epochDay)?.phoneUnlocks ?: 0,
                 currentForegroundPackage = null,
                 apps = emptyList(),
-                dataUnavailable = true
+                dataUnavailable = !isClockTampered
             )
         }
 
@@ -140,35 +172,37 @@ class UsageTracker(
         val keyguardUnlocks = replay.keyguardUnlocks
         val lastForegroundPkg = replay.lastForegroundPackage
 
+        // Monotonic high-water merge: clock changes can NEVER shrink previously recorded usage or opens
         val pm = context.packageManager
-        val entities = totals.entries
-            .filter { it.key !in excludedPackages && it.value > 0L }
-            .map { (pkg, ms) ->
-                DailyUsageEntity(
-                    epochDay = epochDay,
-                    packageName = pkg,
-                    foregroundMillis = ms,
-                    openCount = opens[pkg] ?: 0,
-                    lastUpdatedEpochMs = nowMs
-                )
-            }
+        val allPkgs = (totals.keys + existingDbRows.keys).filter { it !in excludedPackages }
+        val entities = allPkgs.mapNotNull { pkg ->
+            val prev = existingDbRows[pkg]
+            val mergedMs = maxOf(prev?.foregroundMillis ?: 0L, totals[pkg] ?: 0L)
+            val mergedOpens = maxOf(prev?.openCount ?: 0, opens[pkg] ?: 0)
+            if (mergedMs <= 0L) null else DailyUsageEntity(
+                epochDay = epochDay,
+                packageName = pkg,
+                foregroundMillis = mergedMs,
+                openCount = mergedOpens,
+                lastUpdatedEpochMs = nowMs
+            )
+        }
         if (entities.isNotEmpty()) {
             db.dailyUsageDao().upsertAll(entities)
         }
 
-        // R2: Persist per-app hourly buckets for 7x24 heatmap & 30-day detail history
-        val hourlyEntities = replay.hourlyMillisByPkg.entries
-            .filter { it.value > 0L }
-            .map { (key, ms) ->
-                HourlyUsageEntity(
-                    epochDay = epochDay,
-                    hour = key.first,
-                    packageName = key.second,
-                    foregroundMillis = ms
-                )
-            }
+        // R2: Persist per-app hourly buckets (monotonic maxOf merge)
+        val allHourKeys = replay.hourlyMillisByPkg.keys + existingHourlyRows.keys
+        val hourlyEntities = allHourKeys.mapNotNull { key ->
+            val mergedMs = maxOf(existingHourlyRows[key]?.foregroundMillis ?: 0L, replay.hourlyMillisByPkg[key] ?: 0L)
+            if (mergedMs <= 0L) null else HourlyUsageEntity(
+                epochDay = epochDay,
+                hour = key.first,
+                packageName = key.second,
+                foregroundMillis = mergedMs
+            )
+        }
         if (hourlyEntities.isNotEmpty()) {
-            db.hourlyUsageDao().deleteForDay(epochDay)
             db.hourlyUsageDao().upsertAll(hourlyEntities)
         }
 
@@ -200,6 +234,43 @@ class UsageTracker(
         )
         lastKnownSummary = summary
         summary
+    }
+
+    /**
+     * Accrues elapsed foreground milliseconds directly using monotonic elapsedRealtime
+     * while the device wall clock or timezone has been manually altered.
+     */
+    suspend fun accrueMonotonicDelta(packageName: String, deltaMs: Long) = withContext(Dispatchers.IO) {
+        if (deltaMs <= 0L) return@withContext
+        val excluded = resolveExcludedPackages()
+        if (packageName in excluded) return@withContext
+        val zone = clockGuard.pinnedZoneId()
+        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
+        val hour = clockGuard.currentHourOfDay(zoneId = zone)
+        val nowMs = clockGuard.currentEpochMillis(zoneId = zone)
+
+        val prevDaily = db.dailyUsageDao().getForDayAndPackage(epochDay, packageName)
+        db.dailyUsageDao().upsert(
+            DailyUsageEntity(
+                epochDay = epochDay,
+                packageName = packageName,
+                foregroundMillis = (prevDaily?.foregroundMillis ?: 0L) + deltaMs,
+                openCount = prevDaily?.openCount ?: 0,
+                lastUpdatedEpochMs = nowMs
+            )
+        )
+        val prevHourly = db.hourlyUsageDao().getForDay(epochDay)
+            .firstOrNull { it.hour == hour && it.packageName == packageName }
+        db.hourlyUsageDao().upsertAll(
+            listOf(
+                HourlyUsageEntity(
+                    epochDay = epochDay,
+                    hour = hour,
+                    packageName = packageName,
+                    foregroundMillis = (prevHourly?.foregroundMillis ?: 0L) + deltaMs
+                )
+            )
+        )
     }
 
     private fun queryRawEvents(startMs: Long, endMs: Long): List<RawUsageEvent>? {
@@ -306,7 +377,8 @@ class UsageTracker(
 
     suspend fun getHourlyUsageToday(): List<Long> = withContext(Dispatchers.IO) {
         val buckets = LongArray(24)
-        val epochDay = clockGuard.currentEpochDay(zoneId = ZoneId.systemDefault())
+        val zone = clockGuard.pinnedZoneId()
+        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
         val saved = db.hourlyUsageDao().getForDay(epochDay)
         if (saved.isNotEmpty()) {
             for (row in saved) {
@@ -314,19 +386,19 @@ class UsageTracker(
             }
             return@withContext buckets.toList()
         }
-        if (!PermissionChecker.hasUsageStatsPermission(context)) {
+        if (!PermissionChecker.hasUsageStatsPermission(context) || clockGuard.isClockOrTimezoneTampered()) {
             return@withContext buckets.toList()
         }
-        val zone = ZoneId.systemDefault()
         val today = LocalDate.ofEpochDay(epochDay)
         val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val rawEvents = queryRawEvents(startOfDayMs, minOf(System.currentTimeMillis(), endOfDayMs)) ?: return@withContext buckets.toList()
+        val effectiveNowMs = clockGuard.currentEpochMillis(zoneId = zone)
+        val rawEvents = queryRawEvents(startOfDayMs, minOf(effectiveNowMs, endOfDayMs)) ?: return@withContext buckets.toList()
         val replay = UsageEventReplayer.replay(
             events = rawEvents,
             excludedPackages = resolveExcludedPackages(),
             windowStartMs = startOfDayMs,
-            windowEndMs = minOf(System.currentTimeMillis(), endOfDayMs),
+            windowEndMs = minOf(effectiveNowMs, endOfDayMs),
             isInteractiveNow = powerManager.isInteractive,
             zoneId = zone
         )
@@ -341,12 +413,12 @@ class UsageTracker(
      * the same time of day as right now, excluding LockOut and the default launcher.
      */
     suspend fun getYesterdaySameTimeOfDayMillis(): Long = withContext(Dispatchers.IO) {
-        if (!PermissionChecker.hasUsageStatsPermission(context)) return@withContext 0L
-        val zone = ZoneId.systemDefault()
+        if (!PermissionChecker.hasUsageStatsPermission(context) || clockGuard.isClockOrTimezoneTampered()) return@withContext 0L
+        val zone = clockGuard.pinnedZoneId()
         val epochDay = clockGuard.currentEpochDay(zoneId = zone)
         val today = LocalDate.ofEpochDay(epochDay)
         val yesterday = today.minusDays(1)
-        val nowMs = System.currentTimeMillis()
+        val nowMs = clockGuard.currentEpochMillis(zoneId = zone)
         val todayStartMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val elapsedTodayMs = (nowMs - todayStartMs).coerceAtLeast(0L)
         val yStartMs = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()

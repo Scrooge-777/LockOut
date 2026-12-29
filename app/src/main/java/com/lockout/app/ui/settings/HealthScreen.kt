@@ -43,18 +43,22 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HealthScreen(
     permissions: PermissionChecklistState,
+    lastHeartbeatElapsedMs: Long = 0L,
     lastHeartbeatEpochMs: Long,
     lastLockFiredEpochMs: Long,
     lastLockFiredPkg: String,
+    isClockTampered: Boolean = false,
     isDeviceOwner: Boolean,
     hasWriteSecureSettings: Boolean,
     onOpenOnboarding: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val nowMs = System.currentTimeMillis()
+    val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
     val fmt = DateTimeFormatter.ofPattern("MMM d, HH:mm:ss").withZone(ZoneId.systemDefault())
-    val hbAgeSec = if (lastHeartbeatEpochMs > 0L) ((nowMs - lastHeartbeatEpochMs) / 1000L).coerceAtLeast(0L) else -1L
+    val hbAgeSec = if (lastHeartbeatElapsedMs > 0L && nowElapsedMs >= lastHeartbeatElapsedMs) {
+        (nowElapsedMs - lastHeartbeatElapsedMs) / 1000L
+    } else -1L
     val hbHealthy = hbAgeSec in 0L..15L
 
     Scaffold(
@@ -104,6 +108,15 @@ fun HealthScreen(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (isClockTampered) {
+                            "Clock / timezone: altered in Settings — protected monotonic timer active"
+                        } else {
+                            "Clock / timezone: normal (protected)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isClockTampered) ElectricAmber else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = if (isDeviceOwner) {

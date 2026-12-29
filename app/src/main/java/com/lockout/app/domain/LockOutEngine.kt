@@ -311,7 +311,7 @@ class LockOutEngine(
         val todayUsageList = db.dailyUsageDao().getForDay(epochDay)
         val usageMap = todayUsageList.associateBy { it.packageName }
         val appUsage = usageMap[packageName]
-        val nowWallMs = System.currentTimeMillis()
+        val nowWallMs = clockGuard.currentEpochMillis()
         val nowMinute = clockGuard.currentMinuteOfDay()
         val todayDayOfWeek = LocalDate.ofEpochDay(epochDay).dayOfWeek
 
@@ -581,11 +581,12 @@ class LockOutEngine(
         val epochDay = clockGuard.currentEpochDay()
         val today = LocalDate.ofEpochDay(epochDay)
         val existing = db.appRuleDao().getByPackage(proposed.packageName)
+        val effectiveSettingsDay = if (isDebugUnlockedNow()) today.dayOfWeek else prefs.settingsDayOfWeek
         val decision = SettingsDayPolicy.evaluateRuleChange(
             existing = existing,
             proposed = proposed,
             today = today,
-            settingsDay = prefs.settingsDayOfWeek
+            settingsDay = effectiveSettingsDay
         )
         when (decision) {
             RuleChangeDecision.APPLY_NOW -> {
@@ -714,7 +715,7 @@ class LockOutEngine(
             return@withContext RuleChangeDecision.APPLY_NOW
         }
 
-        return@withContext if (SettingsDayPolicy.isSettingsDay(today, prefs.settingsDayOfWeek)) {
+        return@withContext if (isDebugUnlockedNow() || SettingsDayPolicy.isSettingsDay(today, prefs.settingsDayOfWeek)) {
             val restartedDue = if (group.autoReduceEnabled) {
                 AutoReduceEngine.restartScheduleAfterManualRaise(epochDay + 1L, freq)
             } else {
@@ -748,7 +749,7 @@ class LockOutEngine(
     suspend fun deleteGroupWithPolicy(group: AppGroupEntity): RuleChangeDecision = withContext(Dispatchers.IO) {
         val epochDay = clockGuard.currentEpochDay()
         val today = LocalDate.ofEpochDay(epochDay)
-        if (!SettingsDayPolicy.isSettingsDay(today, prefs.settingsDayOfWeek)) {
+        if (!isDebugUnlockedNow() && !SettingsDayPolicy.isSettingsDay(today, prefs.settingsDayOfWeek)) {
             return@withContext RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY
         }
         db.pendingChangeDao().upsertGroupChange(

@@ -173,6 +173,19 @@ class LockOutUnitTests {
         // Reboot with clock set backward -> never goes below anchor.effectiveEpochDay
         val rebooted = ClockMath.evaluate(anchor, day0Ms - 86_400_000L, 5_000L, ZoneOffset.UTC)
         assertEquals(anchor.effectiveEpochDay, rebooted.effectiveEpochDay)
+
+        // User jumps forward +3 days (to Sunday!), then REBOOTS phone -> persisted spoofOffset keeps day pinned!
+        val forwardJump = ClockMath.evaluate(anchor, day0Ms + 3 * 86_400_000L, 150_000L, ZoneOffset.UTC)
+        assertTrue(forwardJump.tampered)
+        assertEquals(anchor.effectiveEpochDay, forwardJump.effectiveEpochDay)
+        val rebootWhileForwardSpoofed = ClockMath.evaluate(
+            forwardJump,
+            day0Ms + 3 * 86_400_000L + 20_000L,
+            5_000L,
+            ZoneOffset.UTC
+        )
+        assertEquals(anchor.effectiveEpochDay, rebootWhileForwardSpoofed.effectiveEpochDay)
+        assertTrue(rebootWhileForwardSpoofed.tampered)
     }
 
     @Test
@@ -787,8 +800,10 @@ class LockOutUnitTests {
         assertEquals(60, math.growingPauseSeconds(3))
         assertEquals(60, math.growingPauseSeconds(9))
 
-        // F1 Focus Now
+        // F1 Focus Now (including immunity when wall clock jumps ahead before elapsed expires)
         assertTrue(math.isFocusNowActive(100_000L, 500_000L, 50_000L, 450_000L))
+        assertTrue(math.isFocusNowActive(100_000L, 500_000L, 50_000L, 9_999_999L))
+        assertEquals(50_000L, math.focusRemainingMillis(100_000L, 500_000L, 50_000L, 9_999_999L))
         assertFalse(math.isFocusNowActive(100_000L, 500_000L, 120_000L, 510_000L))
 
         // F2 Schedules (Mon–Fri 09:00–13:00)

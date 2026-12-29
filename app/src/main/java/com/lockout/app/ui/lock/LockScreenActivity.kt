@@ -107,9 +107,9 @@ class LockScreenActivity : ComponentActivity() {
                 var ringProgress by remember { mutableStateOf(1f) }
 
                 LaunchedEffect(unlockInfo) {
-                    val zone = ZoneId.systemDefault()
                     while (true) {
-                        val nowMs = System.currentTimeMillis()
+                        val zone = app.clockGuard.pinnedZoneId()
+                        val nowMs = app.clockGuard.currentEpochMillis(zoneId = zone)
                         val targetMs = LiveTimerMath.resolveUnlockTargetMillis(unlockInfo, nowMs, zone)
                         liveCountdownText = if (targetMs != null) {
                             LiveTimerMath.formatHms((targetMs - nowMs).coerceAtLeast(0L))

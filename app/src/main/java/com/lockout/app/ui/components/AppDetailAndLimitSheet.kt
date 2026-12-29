@@ -76,6 +76,7 @@ fun AppDetailAndLimitSheet(
     effectiveLimit: EffectiveAppLimit? = null,
     todayEpochDay: Long = 0L,
     nowEpochMs: Long = System.currentTimeMillis(),
+    clockZoneId: ZoneId = ZoneId.systemDefault(),
     isAppActiveNow: Boolean = false,
     limitHistory: List<LimitHistoryEntity> = emptyList(),
     isSettingsDay: Boolean = true,
@@ -244,12 +245,12 @@ fun AppDetailAndLimitSheet(
                 val isLocked = activeLimitMin != null && activeLimitMin > 0 && leftMs <= 0L
                 val ringProgress = when {
                     activeLimitMin == null || activeLimitMin <= 0 -> 0f
-                    isLocked -> (LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault()).toFloat() / (24f * 3_600_000f)).coerceIn(0f, 1f)
+                    isLocked -> (LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, clockZoneId).toFloat() / (24f * 3_600_000f)).coerceIn(0f, 1f)
                     else -> (leftMs.toFloat() / limitMs.toFloat()).coerceIn(0f, 1f)
                 }
                 val ringValue = when {
                     activeLimitMin == null || activeLimitMin <= 0 -> "No limit"
-                    isLocked -> LiveTimerMath.formatHms(LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault()))
+                    isLocked -> LiveTimerMath.formatHms(LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, clockZoneId))
                     else -> LiveTimerMath.formatHms(leftMs)
                 }
                 val ringSubTop = when {

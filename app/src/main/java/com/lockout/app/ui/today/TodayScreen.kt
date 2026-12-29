@@ -86,6 +86,8 @@ fun TodayScreen(
     usageCapturedElapsedMs: Long = 0L,
     nowElapsedMs: Long = 0L,
     nowEpochMs: Long = System.currentTimeMillis(),
+    clockZoneId: ZoneId = ZoneId.systemDefault(),
+    isClockTampered: Boolean = false,
     activeForegroundPackage: String? = null,
     onResumeFromDebug: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -252,6 +254,27 @@ fun TodayScreen(
                 }
             }
 
+            if (isClockTampered) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .v2Card(18.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Clock or timezone changed", style = MaterialTheme.typography.labelLarge, color = ElectricAmber)
+                            Text(
+                                "Using LockOut's protected timer — limits, usage, and unlock times cannot be reset.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             if (summary?.dataUnavailable == true) {
                 item {
                     Row(
@@ -314,7 +337,7 @@ fun TodayScreen(
                     val deltaSinceCapture = (usedMs - baseUsedMs).coerceAtLeast(0L)
                     val leftMs = ((eff.effectiveRemainingMillis ?: (limitMs - usedMs)) - deltaSinceCapture).coerceAtLeast(0L)
                     val unlockInMs = if (leftMs <= 0L) {
-                        LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, ZoneId.systemDefault())
+                        LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, clockZoneId)
                     } else 0L
                     val displayLabel = if (eff.controllingGroupName != null) "$appLabel · ${eff.controllingGroupName}" else appLabel
                     V2LimitedAppCard(
