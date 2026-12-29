@@ -136,8 +136,12 @@ fun TodayUsageRingCard(
                         val dy = offset.y - cy
                         val dist = hypot(dx, dy)
                         if (dist < size.width * 0.27f) {
-                            // Tapping center resets back to total
-                            selectedKey = null
+                            // Center tap clears selection first, or opens Breakdown when already on total
+                            if (selectedKey != null) {
+                                selectedKey = null
+                            } else {
+                                onOpenBreakdown?.invoke()
+                            }
                             return@detectTapGestures
                         }
                         val baseStrokePx = 17.dp.toPx()
@@ -151,6 +155,8 @@ fun TodayUsageRingCard(
                         if (hitIdx != null) {
                             val hitKey = segments[hitIdx].key
                             selectedKey = if (selectedKey == hitKey) null else hitKey
+                        } else if (selectedKey == null) {
+                            onOpenBreakdown?.invoke()
                         }
                     }
                 },

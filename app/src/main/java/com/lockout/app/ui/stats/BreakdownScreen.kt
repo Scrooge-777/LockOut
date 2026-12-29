@@ -67,6 +67,7 @@ import com.lockout.app.data.db.LockOutDatabase
 import com.lockout.app.data.prefs.AppPrefs
 import com.lockout.app.domain.BreakdownMath
 import com.lockout.app.domain.HeatmapCell
+import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
@@ -253,7 +254,7 @@ fun BreakdownScreen(
                             val d = LocalDate.ofEpochDay(selectedDayInWeek!!)
                             "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} · ${formatQuietDuration(dailyTotalsMap[selectedDayInWeek] ?: 0L)}"
                         } else {
-                            "Week total · ${formatQuietDuration(weekDailyRows.sumOf { it.foregroundMillis })} (tap a bar for day details)"
+                            "Week · ${formatQuietDuration(weekDailyRows.sumOf { it.foregroundMillis })} · Tap a day"
                         }
                         Text(readoutLabel, style = MaterialTheme.typography.labelMedium, color = ElectricLime)
                     }
@@ -349,7 +350,7 @@ fun BreakdownScreen(
                     Text("7×24 usage heatmap", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (weekHourly.isEmpty()) {
                         Text(
-                            text = "Hourly history is recorded from v3 onward. Check back after using your phone.",
+                            text = "No hourly data yet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -410,12 +411,16 @@ fun BreakdownScreen(
                         fontWeight = FontWeight.Bold
                     )
                     if (top3Apps.isEmpty()) {
-                        Text("No app usage recorded yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No app usage yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         top3Apps.forEach { (pkg, ms) ->
                             val lbl = resolveLabelSafe(pm, pkg)
+                            val allowlisted = NeverLockAllowlist.isNeverLock(context, pkg)
                             Row(
-                                modifier = Modifier.fillMaxWidth().clickable { onInspectApp(pkg, lbl) }.padding(vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (allowlisted) Modifier else Modifier.clickable { onInspectApp(pkg, lbl) })
+                                    .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AppIconImage(packageName = pkg, contentDescription = lbl, size = 32.dp, cornerRadius = 8.dp)
@@ -432,35 +437,23 @@ fun BreakdownScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (categoryDelta.deltaMillis > 0) ElectricAmber else ElectricLime
                         )
-                    } else {
-                        Text(
-                            text = "3-week category comparison unlocks after more history is recorded.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
 
-            // D5: Monthly trend line (shown ONLY once >= 14 real days exist)
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Monthly trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (monthlyTrend.isEmpty()) {
-                        Text(
-                            text = "Needs at least 14 days of recorded usage (never estimated).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
+            // D5: Monthly trend line (shown only once >= 14 real days exist)
+            if (monthlyTrend.size >= 2) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Monthly trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val maxT = monthlyTrend.maxOf { it.second }.coerceAtLeast(1L).toFloat()
                         Canvas(modifier = Modifier.fillMaxWidth().height(90.dp)) {
                             val path = Path()
                             monthlyTrend.forEachIndexed { idx, (_, ms) ->
-                                val x = if (monthlyTrend.size == 1) size.width / 2f else (idx.toFloat() / (monthlyTrend.size - 1)) * size.width
+                                val x = (idx.toFloat() / (monthlyTrend.size - 1)) * size.width
                                 val y = size.height - ((ms.toFloat() / maxT) * size.height * 0.85f) - 6.dp.toPx()
                                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
                             }
@@ -470,23 +463,17 @@ fun BreakdownScreen(
                 }
             }
 
-            // D6: Weakest hour insight with button to create a schedule for it
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Insight: weakest hour", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (weakestHour == null) {
+            // D6: Weakest hour insight (shown only once hourly data identifies one)
+            if (weakestHour != null) {
+                item {
+                    val (hr, ms) = weakestHour
+                    Column(
+                        modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Heaviest hour", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Not enough hourly data yet to identify your weakest hour.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        val (hr, ms) = weakestHour
-                        Text(
-                            text = String.format("%02d:00–%02d:00 is your heaviest hour (%s recorded this week).", hr, (hr + 1) % 24, formatQuietDuration(ms)),
+                            text = String.format("%02d:00–%02d:00 · %s recorded this week.", hr, (hr + 1) % 24, formatQuietDuration(ms)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -646,7 +633,7 @@ private fun SelectedDayDetailCard(
                 )
                 val readout = selectedHour?.let { hr ->
                     String.format(Locale.getDefault(), "%02d:00–%02d:59 · %s", hr, hr, formatQuietDuration(hourlyBuckets[hr]))
-                } ?: "Tap an hour bar"
+                } ?: "Tap a bar"
                 Text(
                     text = readout,
                     style = MaterialTheme.typography.labelMedium,
@@ -762,16 +749,18 @@ private fun SelectedDayDetailCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                val dayContext = LocalContext.current
                 val maxAppMs = dayRows.first().foregroundMillis.coerceAtLeast(1L)
                 val visibleRows = if (showAllApps || dayRows.size <= 8) dayRows else dayRows.take(8)
                 visibleRows.forEach { row ->
                     val appLabel = remember(row.packageName) { resolveLabelSafe(pm, row.packageName) }
+                    val allowlisted = remember(row.packageName) { NeverLockAllowlist.isNeverLock(dayContext, row.packageName) }
                     val frac = (row.foregroundMillis.toFloat() / maxAppMs.toFloat()).coerceIn(0.04f, 1f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { onInspectApp(row.packageName, appLabel) }
+                            .then(if (allowlisted) Modifier else Modifier.clickable { onInspectApp(row.packageName, appLabel) })
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)

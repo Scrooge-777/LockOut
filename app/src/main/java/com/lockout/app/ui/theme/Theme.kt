@@ -127,7 +127,7 @@ fun LockOutTheme(
             surfaceContainer = ElectricCard,
             surfaceContainerHigh = ElectricTrack,
             surfaceContainerHighest = ElectricTrack,
-            outline = ElectricBorder,
+            outline = Color(0xFF5A618A),
             outlineVariant = ElectricBorder,
             error = ElectricLocked,
             onError = ElectricBg

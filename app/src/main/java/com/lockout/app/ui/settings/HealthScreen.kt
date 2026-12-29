@@ -92,39 +92,37 @@ fun HealthScreen(
                     modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Live engine status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Live status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         text = if (lastHeartbeatEpochMs > 0L) {
-                            "Last heartbeat: ${fmt.format(Instant.ofEpochMilli(lastHeartbeatEpochMs))} (${hbAgeSec}s ago)"
+                            "Monitor: Active (${hbAgeSec}s ago)"
                         } else {
-                            "Last heartbeat: not recorded yet"
+                            "Monitor: Waiting"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (hbHealthy) ElectricLime else ElectricAmber
                     )
                     Text(
                         text = if (lastLockFiredEpochMs > 0L) {
-                            "Last lock fired: ${fmt.format(Instant.ofEpochMilli(lastLockFiredEpochMs))} · $lastLockFiredPkg"
+                            "Last lock: $lastLockFiredPkg · ${fmt.format(Instant.ofEpochMilli(lastLockFiredEpochMs))}"
                         } else {
-                            "Last lock fired: none yet"
+                            "Last lock: None yet"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = if (isClockTampered) {
-                            "Clock / timezone: altered in Settings — protected monotonic timer active"
-                        } else {
-                            "Clock / timezone: normal (protected)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isClockTampered) ElectricAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isClockTampered) {
+                        Text(
+                            text = "Clock changed · protected timer active",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ElectricAmber
+                        )
+                    }
                     Text(
                         text = if (isDeviceOwner) {
-                            "Uninstall protection: Device Owner (strongest)"
+                            "Protection: Device Owner"
                         } else {
-                            "Uninstall protection: Standard Device Admin (weaker — can be disabled in Settings if Accessibility misses it)"
+                            "Protection: Standard Admin (can be bypassed in Safe Mode)"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isDeviceOwner) ElectricLime else ElectricAmber
@@ -135,7 +133,7 @@ fun HealthScreen(
             item {
                 HealthRow(
                     title = "Usage Access",
-                    detail = if (permissions.usageAccessGranted) "Connected — counting UsageEvents" else "Off — limits cannot measure screen time",
+                    detail = if (permissions.usageAccessGranted) "Connected" else "Off · needed to count screen time",
                     ok = permissions.usageAccessGranted,
                     onFix = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -145,8 +143,8 @@ fun HealthScreen(
             }
             item {
                 HealthRow(
-                    title = "Accessibility (App Guard)",
-                    detail = if (permissions.accessibilityEnabled) "Connected — instant lock, websites & tamper guard" else "Off — instant lock & tamper guard disabled",
+                    title = "Accessibility Guard",
+                    detail = if (permissions.accessibilityEnabled) "Connected" else "Off · instant lock & web filter disabled",
                     ok = permissions.accessibilityEnabled,
                     onFix = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -156,8 +154,8 @@ fun HealthScreen(
             }
             item {
                 HealthRow(
-                    title = "Display over other apps",
-                    detail = if (permissions.overlayGranted) "Allowed — 30s warning overlay works" else "Off — 30s pre-limit overlay hidden",
+                    title = "Display over apps",
+                    detail = if (permissions.overlayGranted) "Allowed" else "Off · hides 30s warning",
                     ok = permissions.overlayGranted,
                     onFix = {
                         runCatching {
@@ -171,18 +169,18 @@ fun HealthScreen(
             }
             item {
                 HealthRow(
-                    title = "Battery & background (${oem.displayName})",
-                    detail = if (permissions.batteryUnrestricted) "Unrestricted — background monitor protected" else oem.batteryReason,
+                    title = "Battery (${oem.displayName})",
+                    detail = if (permissions.batteryUnrestricted) "Unrestricted" else oem.batteryReason,
                     ok = permissions.batteryUnrestricted,
                     onFix = {
                         com.lockout.app.domain.OemCompatibilityHelper.openOemBackgroundSettings(context)
                     }
                 )
             }
-            if (oem.requiresAutoStart || oem.requiresBackgroundPopup || hasResolvableOemMenu) {
+            if (oem.requiresAutoStart || oem.requiresBackgroundPopup || (!permissions.batteryUnrestricted && hasResolvableOemMenu)) {
                 item {
                     HealthRow(
-                        title = "OEM Autostart & pop-up windows",
+                        title = "Autostart & pop-up windows",
                         detail = oem.autoStartTip ?: oem.recentsLockTip,
                         ok = false,
                         actionLabel = "Configure",
@@ -192,8 +190,8 @@ fun HealthScreen(
             }
             item {
                 HealthRow(
-                    title = "Post notifications (Android 13+)",
-                    detail = if (permissions.postNotificationsGranted) "Allowed — 5m & 1m warnings active" else "Off — warning notifications hidden by OS",
+                    title = "Notifications (Android 13+)",
+                    detail = if (permissions.postNotificationsGranted) "Allowed" else "Off · hides 5m & 1m warnings",
                     ok = permissions.postNotificationsGranted,
                     onFix = {
                         runCatching {
@@ -209,7 +207,7 @@ fun HealthScreen(
             item {
                 HealthRow(
                     title = "Notification access",
-                    detail = if (permissions.notificationListenerEnabled) "Allowed — hides notifications from locked apps" else "Off — locked notifications stay visible",
+                    detail = if (permissions.notificationListenerEnabled) "Allowed" else "Off · locked alerts stay visible",
                     ok = permissions.notificationListenerEnabled,
                     onFix = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -220,18 +218,20 @@ fun HealthScreen(
             item {
                 HealthRow(
                     title = "Device Admin",
-                    detail = if (permissions.deviceAdminEnabled) "Active — harder to uninstall" else "Off — anyone can uninstall normally",
+                    detail = if (permissions.deviceAdminEnabled) "Active" else "Off · app can be uninstalled",
                     ok = permissions.deviceAdminEnabled,
                     onFix = onOpenOnboarding
                 )
             }
-            item {
-                HealthRow(
-                    title = "Grayscale permission (optional)",
-                    detail = if (hasWriteSecureSettings) "Granted via ADB" else "Not granted — only needed for Grayscale near limit",
-                    ok = hasWriteSecureSettings,
-                    onFix = null
-                )
+            if (hasWriteSecureSettings) {
+                item {
+                    HealthRow(
+                        title = "Grayscale permission",
+                        detail = "Granted",
+                        ok = true,
+                        onFix = null
+                    )
+                }
             }
         }
     }

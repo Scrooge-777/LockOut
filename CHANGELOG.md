@@ -2,6 +2,18 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.3.1] — 2026-12-29 (Polish, Clarity & Live Bug Fixes · 3.2 MB)
+### Fixed / Improved
+- **Switch & disabled button visibility (`QuietComponents.kt`, `Theme.kt`, `SettingsScreen.kt`):** Added `LockOutSwitch` + raised dark-mode `outline` contrast (`#5A618A`) so OFF switches and locked-ON disabled switches (`42%` lime track + solid thumb) are unmistakable instead of turning pitch black.
+- **Ring center tap (`TodayUsageRing.kt`):** Tapping the center total or empty track opens Screen time breakdown cleanly (tapping center while a slice is highlighted still clears selection first).
+- **Real Week apps in Stats (`StatsCalculator.kt`, `StatsScreen.kt`):** `Stats → Week` now ranks this week's actual app totals (`weeklyUsageByPkg`) instead of repeating today's list, removes the duplicate `Weekly report` summary box, and blocks tapping `Always allowed` system apps.
+- **Schedules & Breakdown polish (`LockOutEngine.kt`, `FocusAndSchedulesScreen.kt`, `BreakdownScreen.kt`, `HealthScreen.kt`, `EditAllLimitsScreen.kt`, `LimitsScreen.kt`):**
+  - Deduplicated identical Schedule clones automatically (`LockOutEngine`), prevented duplicate template inserts, and allowed deleting already-OFF schedules anytime.
+  - Removed empty `Monthly trend` / `3-week comparison` / `Heaviest hour` placeholder cards until real data exists, removed false-red `OEM Autostart` warning on Samsung when Battery is already Unrestricted, hid `"Today 0m"` noise on untouched apps, sorted `Edit all limits` by limited apps first, nested `Ask why` under active pause modes, and trimmed robotic wording across Settings, Protection, Limit Sheet, and User Manual.
+- **Verified:** **34/34** unit tests passing, `lintVitalRelease` clean, live-verified on Samsung One UI.
+
+---
+
 ## [v3.3.0] — 2026-12-29 (Digital Wellbeing Day Breakdown & 1:1 Usage Sync · 3.2 MB)
 ### Fixed / Added
 - **1:1 OS Screen Time & History Sync (`UsageEventReplayer.kt`, `UsageTracker.kt`, `Daos.kt`, `AppPrefs.kt`):**

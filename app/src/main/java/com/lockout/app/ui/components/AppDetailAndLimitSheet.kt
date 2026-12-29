@@ -304,17 +304,12 @@ fun AppDetailAndLimitSheet(
                     }
                 }
 
-                // Clear plain-English explanation when limit is below today's usage (explains why countdown shows midnight)
-                if (activeLimitMin != null && activeLimitMin > 0) {
-                    val explanation = if (isLocked) {
-                        "Used ${formatQuietDuration(todayUsageMillis)} today (over ${activeLimitMin}m limit) — unlocks at midnight."
-                    } else {
-                        "${activeLimitMin}m daily limit · ${formatQuietDuration(leftMs)} left today."
-                    }
+                if (isLocked) {
+                    val limitFormatted = formatQuietDuration((activeLimitMin ?: 0) * 60_000L)
                     Text(
-                        text = explanation,
+                        text = "Over $limitFormatted limit · unlocks at midnight",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.tertiary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -511,7 +506,7 @@ fun AppDetailAndLimitSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Bedtime block", style = MaterialTheme.typography.bodyLarge)
-                                Switch(
+                                LockOutSwitch(
                                     checked = bedtime,
                                     enabled = isSettingsDay || existing?.bedtimeEnabled != true,
                                     onCheckedChange = { bedtime = it }
@@ -601,7 +596,7 @@ fun AppDetailAndLimitSheet(
         AlertDialog(
             onDismissRequest = { showDiscardConfirm = false },
             title = { Text("Discard changes?") },
-            text = { Text("Your unsaved limit edits for $appLabel will be lost.") },
+            text = { Text("Unsaved changes for $appLabel will be lost.") },
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardConfirm = false

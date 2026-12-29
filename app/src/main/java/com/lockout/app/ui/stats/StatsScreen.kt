@@ -48,17 +48,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lockout.app.domain.AppUsageSnapshot
+import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.V2SegmentedPill
-import com.lockout.app.ui.components.formatDayCount
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricViolet
@@ -75,6 +77,8 @@ fun StatsScreen(
     onInspectApp: (String, String) -> Unit,
     bottomPadding: PaddingValues = PaddingValues(0.dp)
 ) {
+    val context = LocalContext.current
+    val pm = context.packageManager
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var mode by remember { mutableIntStateOf(0) } // 0 = Day, 1 = Week
     var selectedHour by remember { mutableStateOf<Int?>(null) }
@@ -108,7 +112,34 @@ fun StatsScreen(
     }
 
     val streakDays = overview?.currentStreakDays ?: 0
-    val apps = todaySummary?.apps.orEmpty()
+    val apps = remember(mode, todaySummary, overview) {
+        if (mode == 0) {
+            todaySummary?.apps.orEmpty()
+        } else {
+            val todayLabels = todaySummary?.apps.orEmpty().associate { it.packageName to it.appLabel }
+            overview?.weeklyUsageByPkg.orEmpty()
+                .filter { it.value.first >= 60_000L }
+                .map { (pkg, pair) ->
+                    val lbl = todayLabels[pkg] ?: runCatching {
+                        val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            pm.getApplicationInfo(pkg, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pm.getApplicationInfo(pkg, 0)
+                        }
+                        pm.getApplicationLabel(info).toString()
+                    }.getOrDefault(pkg)
+                    AppUsageSnapshot(
+                        packageName = pkg,
+                        appLabel = lbl,
+                        foregroundMillis = pair.first,
+                        openCount = pair.second,
+                        isNeverLock = NeverLockAllowlist.isNeverLock(context, pkg)
+                    )
+                }
+                .sortedByDescending { it.foregroundMillis }
+        }
+    }
     val maxAppMs = (apps.maxOfOrNull { it.foregroundMillis } ?: 1L).coerceAtLeast(1L)
     val accent = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -369,46 +400,13 @@ fun StatsScreen(
                 }
             }
 
-            // Weekly Report summary card in Week view
-            if (mode == 1) {
-                item {
-                    val topReason = overview?.openReasonsWeek.orEmpty().maxByOrNull { it.value }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .v2Card(20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("Weekly report", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Screen time: ${formatQuietDuration(overview?.weeklyTotalForegroundMillis ?: 0L)} · Unlocks: ${overview?.weeklyUnlocks ?: 0}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Time saved: ${formatQuietDuration(overview?.weeklyTimeSavedMillis ?: 0L)} · Streak: ${formatDayCount(streakDays)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = accent
-                        )
-                        if (topReason != null && topReason.value > 0) {
-                            Text(
-                                text = "Top reason for opening: ${topReason.key} (${topReason.value})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
             // Open reasons totals (Ask why)
             val reasonMap = if (mode == 0) overview?.openReasonsToday.orEmpty() else overview?.openReasonsWeek.orEmpty()
             if (reasonMap.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "WHY YOU OPENED APPS",
+                            text = "OPEN REASONS",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.1.sp,
@@ -433,7 +431,7 @@ fun StatsScreen(
 
             item {
                 Text(
-                    text = "MOST USED APPS",
+                    text = if (mode == 0) "MOST USED TODAY" else "MOST USED THIS WEEK",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.1.sp,
@@ -443,12 +441,15 @@ fun StatsScreen(
             }
 
             items(apps, key = { it.packageName }) { app ->
+                val isNeverLock = remember(app.packageName) {
+                    NeverLockAllowlist.isNeverLock(context, app.packageName)
+                }
                 val ratio = (app.foregroundMillis.toFloat() / maxAppMs.toFloat()).coerceIn(0.03f, 1f)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .v2Card(20.dp)
-                        .clickable { onInspectApp(app.packageName, app.appLabel) }
+                        .then(if (isNeverLock) Modifier else Modifier.clickable { onInspectApp(app.packageName, app.appLabel) })
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -467,7 +468,7 @@ fun StatsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${app.openCount} opens",
+                                text = if (isNeverLock) "${app.openCount} opens · Always allowed" else "${app.openCount} opens",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -504,15 +505,12 @@ fun StatsScreen(
     if (showSavedInfo) {
         AlertDialog(
             onDismissRequest = { showSavedInfo = false },
-            title = { Text("How Saved is calculated") },
+            title = { Text("Time saved") },
             text = {
-                Text(
-                    "Saved compares today's usage of limited apps against their average over the prior 7 days. " +
-                        "If you used less than your baseline, the difference counts as time saved. Negative values count as 0m."
-                )
+                Text("Compares today's limited apps against your past 7-day average. Anything lower counts as time saved.")
             },
             confirmButton = {
-                TextButton(onClick = { showSavedInfo = false }) { Text("Got it") }
+                TextButton(onClick = { showSavedInfo = false }) { Text("OK") }
             }
         )
     }

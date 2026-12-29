@@ -20,6 +20,7 @@ import com.lockout.app.domain.AutoReduceFrequency
 import com.lockout.app.domain.EffectiveLimitResolver
 import com.lockout.app.ui.components.AutoReduceSection
 import com.lockout.app.ui.components.LockOutIcons
+import com.lockout.app.ui.components.LockOutSwitch
 import com.lockout.app.ui.components.V2SegmentedPill
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricViolet
@@ -336,7 +337,7 @@ fun LimitsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Switch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
+                            LockOutSwitch(checked = showSystemApps, onCheckedChange = { showSystemApps = it })
                         }
                     }
 
@@ -510,7 +511,7 @@ fun LimitsScreen(
                     if (groups.isEmpty()) {
                         item {
                             Text(
-                                text = "Tap a ready-made group above or + to create one.",
+                                text = "No groups yet. Pick a preset or tap +.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -620,11 +621,11 @@ fun LimitsScreen(
                 Text(
                     buildString {
                         append(
-                            if (isSettingsDay) "Today is your Settings day. You can loosen or remove limits, and those changes will take effect tomorrow."
-                            else "Adding or tightening limits is allowed anytime. Loosening or removing limits is locked until $dayName."
+                            if (isSettingsDay) "Looser limits can be set today and apply tomorrow."
+                            else "Tighter limits work anytime. Loosening opens on $dayName."
                         )
                         if (pendingCount > 0) {
-                            append("\n\n$pendingCount queued change${if (pendingCount == 1) "" else "s"} waiting for tomorrow.")
+                            append("\n\n$pendingCount change${if (pendingCount == 1) "" else "s"} waiting for tomorrow.")
                         }
                     }
                 )
@@ -878,7 +879,7 @@ private fun matchReadyMadePackages(category: String, apps: List<InstalledAppItem
 
 private fun buildRuleCaption(rule: AppRuleEntity?, usedMs: Long): String {
     val parts = buildList {
-        if (usedMs > 0L) add("Today ${formatQuietDuration(usedMs)}")
+        if (usedMs >= 60_000L) add("Today ${formatQuietDuration(usedMs)}")
         if (rule != null && rule.isEnabled) {
             rule.dailyLimitMinutes?.let { add("${it}m limit") }
             if (rule.autoReduceEnabled) {

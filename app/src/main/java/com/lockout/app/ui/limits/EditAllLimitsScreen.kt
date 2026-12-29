@@ -84,11 +84,12 @@ fun EditAllLimitsScreen(
     )
     val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
 
-    // P2: Filter by search and sort by most used first
-    val filteredSortedApps = remember(apps, searchQuery, usageByPkg) {
+    // Limited apps first, then most used, then alphabetical
+    val filteredSortedApps = remember(apps, searchQuery, usageByPkg, effectiveMap) {
         apps.filter { searchQuery.isBlank() || it.label.contains(searchQuery, ignoreCase = true) }
             .sortedWith(
-                compareByDescending<InstalledAppItem> { usageByPkg[it.packageName] ?: 0L }
+                compareByDescending<InstalledAppItem> { effectiveMap[it.packageName]?.hasAnyRestriction == true }
+                    .thenByDescending { usageByPkg[it.packageName] ?: 0L }
                     .thenBy { it.label.lowercase() }
             )
     }
@@ -144,7 +145,7 @@ fun EditAllLimitsScreen(
             if (!isSettingsDay) {
                 item {
                     Text(
-                        text = "Loosening limits opens $dayName. Tightening is allowed today.",
+                        text = "Loosening opens $dayName · tightening works today",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -179,9 +180,14 @@ fun EditAllLimitsScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         val subtitle = buildString {
-                            append("Today: ${formatQuietDuration(usedMs)}")
+                            if (usedMs >= 60_000L) {
+                                append("Today: ${formatQuietDuration(usedMs)}")
+                            } else if (!hasEffective) {
+                                append("No usage today")
+                            }
                             if (hasEffective) {
-                                append(" · ${eff?.summaryLabel()}")
+                                if (isNotEmpty()) append(" · ")
+                                append(eff?.summaryLabel())
                             }
                         }
                         Text(

@@ -60,13 +60,10 @@ import com.lockout.app.domain.PermissionChecklistState
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
 import com.lockout.app.ui.components.AppIconImage
-import com.lockout.app.ui.components.QuietRingChart
-import com.lockout.app.ui.components.RingSegment
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricAmber
 import com.lockout.app.ui.theme.ElectricLocked
-import com.lockout.app.ui.theme.QuietRingPalette
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -114,18 +111,6 @@ fun TodayScreen(
     )
     val activeEffective = effectiveMap.values.filter { it.effectiveDailyLimitMinutes != null }
     val rulesByPkg = rules.associateBy { it.packageName }
-
-    val topForRing = apps.take(4)
-    val otherMs = apps.drop(4).sumOf { it.foregroundMillis }
-    val legendEntries = buildList {
-        topForRing.forEachIndexed { idx, app ->
-            add(Triple(app.appLabel, app.foregroundMillis, QuietRingPalette[idx]))
-        }
-        if (otherMs > 0L) {
-            add(Triple("Other", otherMs, QuietRingPalette.last()))
-        }
-    }
-    val ringSegments = legendEntries.map { (_, ms, color) -> RingSegment(ms.toFloat(), color) }
     val streak = statsOverview?.currentStreakDays ?: 0
 
     Scaffold(
@@ -266,7 +251,7 @@ fun TodayScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Clock or timezone changed", style = MaterialTheme.typography.labelLarge, color = ElectricAmber)
                             Text(
-                                "Using LockOut's protected timer — limits, usage, and unlock times cannot be reset.",
+                                "Protected timer active · limits stay locked.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -289,7 +274,7 @@ fun TodayScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Usage data paused", style = MaterialTheme.typography.labelLarge, color = ElectricAmber)
                             Text(
-                                "Showing last saved usage — existing limits remain active.",
+                                "Using last saved usage · limits stay active.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -28,92 +28,92 @@ object HelpManual {
             id = "permissions_setup",
             category = "Setup",
             title = "Permissions setup",
-            summary = "Grant Usage Access, Overlay, Accessibility, Notifications, Admin & OEM Battery.",
-            details = "Usage Access tracks on-screen time (required). Display Over Apps draws the 30s warning countdown. Accessibility enforces instant lock, website blocking, multi-window checks, and anti-bypass across Samsung, Xiaomi, Oppo/Realme, OnePlus, Vivo, Huawei, and stock Android. Notification Access hides locked-app alerts. Device Admin makes uninstalling harder. On MIUI/HyperOS, ColorOS, FuntouchOS, and EMUI also allow Autostart, Unrestricted battery, and Display pop-up windows in background."
+            summary = "Turn on Usage Access, Overlay, Accessibility, Battery, Notifications & Admin.",
+            details = "Usage Access measures screen time (required). Display Over Apps shows the 30s warning countdown. Accessibility enforces instant lock, website blocking, split-screen detection, and Settings protection across phones. Notification Access hides alerts from locked apps. Device Admin makes uninstalling harder. On Xiaomi, Oppo, OnePlus, Vivo, or Huawei phones, also turn on Autostart, Unrestricted battery, and background pop-ups."
         ),
         HelpEntry(
             id = "app_group_limits",
             category = "Limits",
             title = "App and group limits",
-            summary = "Single-app daily limits and shared group pools — whichever hits first locks.",
-            details = "Set daily limits per app with presets, -5/+5 (long-press to repeat), or tap-to-type. Group apps like Social or Video under one shared daily timer. Today, Limits, Edit all limits, the Limit sheet, and the widget all read one source of truth (EffectiveLimitResolver)."
+            summary = "Limit individual apps or group them under one shared timer.",
+            details = "Pick a daily limit with presets, -5/+5 buttons, or tap the time to type it. Groups like Social or Video share one daily pool — whichever limit hits first locks the app."
         ),
         HelpEntry(
             id = "pass_15_min",
             category = "Locking",
             title = "15-minute pass",
-            summary = "One 15-minute pass per app per day; no second pass or bedtime override.",
-            details = "When locked by a time, group, open, or session limit (never during bedtime), you can use one 15-minute pass per app per day. It uses monotonic elapsedRealtime so changing the clock or rebooting cannot extend it. Foreground usage during the pass is still counted honestly in today's total."
+            summary = "One 15-minute pass per app per day (off during bedtime).",
+            details = "When an app hits its daily, group, open, or session limit (never during 15-minute bedtime lock), you can take one 15-minute pass per app per day. Usage during the pass still counts toward your daily total."
         ),
         HelpEntry(
             id = "lock_screen",
             category = "Locking",
             title = "Lock screen",
-            summary = "Full-screen block showing unlock countdown and today's usage.",
-            details = "The 30-second warning starts 30s BEFORE the limit (or counts down only what remains if less than 30s is left), then locks right at the limit with zero extra grace. The lock screen blocks screenshots (FLAG_SECURE) and Back, and shows a live HH:MM:SS unlock countdown. Tap Close app to go home."
+            summary = "Full-screen lock with unlock countdown and today's usage.",
+            details = "The 30-second countdown starts right before your limit hits. Once locked, Back and screenshots are blocked until unlock time. Tap Close app to go home."
         ),
         HelpEntry(
             id = "loosening_day",
             category = "Limits",
             title = "Loosening day",
-            summary = "Loosening, removing limits, and restoring backups open once a week.",
-            details = "Tightening or adding any restriction works any day — including daily limit, open limit, session, cooldown, bedtime, websites, and Auto reduce. Raising a limit, turning off a restriction, deleting a group, or restoring a backup only works on your chosen loosening day (Settings Day), and looser limits take effect the next day."
+            summary = "Loosening, deleting limits, and restoring backups open once a week.",
+            details = "You can tighten or add rules any day. Raising a limit, turning a rule off, deleting a group, or restoring a backup only works on your chosen loosening day (Settings day), and takes effect tomorrow."
         ),
         HelpEntry(
             id = "auto_reduce_limits",
             category = "Limits",
             title = "Auto reduce and auto limits",
-            summary = "Steps down daily limits automatically at midnight down to a minimum.",
-            details = "Enable Auto reduce per app or group, pick Daily or Weekly, choose a step (1m, 5m, or 10m), and set a minimum floor. Reductions apply once at midnight (never mid-day), even if the phone was off for days. You get a reminder notification the day before."
+            summary = "Lowers daily limits automatically at midnight until your target floor.",
+            details = "Turn on Show Auto reduce in Settings → Limits to see it on app and group sheets. Pick Daily or Weekly, step size (1m, 5m, or 10m), and a minimum limit. Changes happen auto at midnight with a reminder the day before."
         ),
         HelpEntry(
             id = "open_cooldown_bedtime",
             category = "Limits",
             title = "Open limit, cooldown and bedtime",
-            summary = "Cap daily opens, enforce sitting breaks, and lock apps overnight.",
-            details = "In More options on any app sheet, set a daily open limit (merged across 3s quick returns and ignoring keyboards/overlays), a per-sitting session limit + cooldown, a bedtime switch, and blocked websites (Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, DuckDuckGo). Bedtime disables the 15-minute pass."
+            summary = "Cap daily opens, force breaks between sessions, and block overnight.",
+            details = "Inside More options on an app sheet, set a daily open cap, a per-sitting timer + cooldown break, bedtime overnight lock, and websites to block inside browsers like Chrome, Samsung Internet, Brave, and Firefox."
         ),
         HelpEntry(
             id = "streaks_reports_backup",
             category = "Stats",
             title = "Streaks, reports and backup",
-            summary = "13-month totals, 30-day hourly detail, Time Saved, streaks & JSON backup.",
-            details = "Daily totals are kept for 13 months (395 days). Per-app hourly detail for the 7×24 heatmap is kept for 30 days. Stats compares limited apps against their prior 7-day average baseline to calculate Saved (negative values count as 0m). Export JSON backups anytime; restore opens only on Settings Day."
+            summary = "Long-term daily history, Time Saved, streaks & JSON backup.",
+            details = "Daily totals stay saved for 13 months and hourly details for 30 days. Stats compares limited apps against your past 7-day average for Time Saved. Export backups anytime; Restore opens on Settings day."
         ),
         HelpEntry(
             id = "breakdown_page",
             category = "Stats",
             title = "Screen time breakdown",
-            summary = "Tap the Today ring card for weekly bars, goal gauge, heatmap & insights.",
-            details = "Tapping a ring slice or legend row previews that app inside the ring. Tapping the ring card itself opens Breakdown: week selector, daily goal half-circle gauge, 7×24 hourly heatmap (0, 1–15, 15–30, 30–45, 45–60 min), top 3 apps, biggest category shift vs 3-week average, monthly trend line (shown only once 14+ real days exist), and weakest hour shortcut to create a schedule."
+            summary = "Tap the Today ring card for weekly bars, day details & hourly heatmap.",
+            details = "Tap a ring slice or legend item to preview that app. Tap the center or card to open Breakdown: tap any day bar to inspect its unlocks, opens, 24h chart, categories, and full app list."
         ),
         HelpEntry(
             id = "focus_and_rules",
             category = "Limits",
             title = "Focus Now, schedules & friction",
-            summary = "Non-cancellable Focus Now, Exam week templates, Morning lock, Budget, Pause & Quarantine.",
-            details = "Open Settings → Focus & extra rules (or Today → Focus & rules): Focus Now locks chosen groups for 15–120m with no cancel. Schedules add weekday blocks including Class, Study, and Exam week. Morning lock holds limited apps for 45m after first unlock. Total daily budget caps combined limited-app time. Growing pause escalates 10s → 20s → 40s → 60s with Close app as the main button. Pick-your-time lets you choose 2, 5, or 10m on open. New app quarantine locks new non-essential apps until Settings Day. Do this instead tasks show on Lock and Pause screens. Grayscale near limit requires optional ADB permission WRITE_SECURE_SETTINGS and always restores colour on exit, crash, and reboot."
+            summary = "Focus Now blocks, schedules, Morning lock, daily budget & pause screen.",
+            details = "Open Settings → Focus & extra rules: Focus Now locks groups for 15–120m with no early stop. Schedules add weekday blocks like Class, Study, and Exam week. Morning lock holds limited apps 45m after first unlock. Daily budget caps combined limited-app time."
         ),
         HelpEntry(
             id = "device_owner_protection",
             category = "Help",
             title = "Device Owner, Friend Code & remaining bypasses",
-            summary = "Optional OS-level uninstall lock, safe removal & honest limits.",
-            details = "In Settings → Strict protection, you can optionally enable Device Owner via ADB (no factory reset required, but remove Google/Samsung accounts temporarily and re-add right after). Back up your release signing key (.jks) first — without it you cannot update LockOut while Device Owner is active. Samsung Secure Folder, Dual Messenger, Samsung Pass, and Find My Mobile may be affected. When active, LockOut blocks uninstall, force-stop/clear data (API 30+), Safe Mode, Settings factory reset, and date/time change; USB debugging block is OFF by default. Remove Device Owner works on Settings Day or with an optional Friend Code (stored only as a salted SHA-256 hash). Remaining bypasses: recovery-mode factory reset, ADB when debugging is allowed, separately created Knox/Secure Folder profiles, and OS-level bugs."
+            summary = "Optional OS uninstall lock, emergency Friend Code & known limits.",
+            details = "Enable Device Owner in Settings → Strict protection via ADB (temporarily remove accounts during setup, then add them back; back up your signing key). It blocks uninstall, force-stop, Safe Mode, and clock tampering. Remove it on Settings day or via Friend Code."
         ),
         HelpEntry(
             id = "health_screen",
             category = "Help",
             title = "Protection health",
-            summary = "Live heartbeat, last lock fired, OEM battery/Autostart & Fix buttons.",
-            details = "Open Settings → Protection health (or tap Fix on Today's warning card) to see every permission, last engine heartbeat timestamp, last lock fired, phone-specific battery & Autostart status, notification permission, Device Owner state, and one-tap Fix links."
+            summary = "Check engine status, last lock, battery & quick Fix links.",
+            details = "Open Settings → Protection health (or tap Fix on Today) to see every permission status, monitor heartbeat, last lock fired, and phone battery settings."
         ),
         HelpEntry(
             id = "troubleshooting",
             category = "Help",
             title = "Troubleshooting",
-            summary = "Restricted settings, Samsung/MIUI/ColorOS battery sleep, force-stop & OS limits.",
-            details = "If Accessibility or Notification Access is greyed out on Android 13+, open App Info → 3-dot menu → Allow restricted settings. Keep Battery set to Unrestricted on Samsung Device Care / Android, and on Xiaomi (MIUI/HyperOS), Oppo/Realme (ColorOS), OnePlus, Vivo, or Huawei also enable Autostart, Display pop-up windows in background, and lock LockOut in Recents. Note: Android disables non-root services after an OS force-stop until LockOut is reopened; Safe Mode, ADB force-stop/uninstall, Secure Folder, and Dual Messenger cannot be blocked without Device Owner (DPC)."
+            summary = "Restricted settings, battery sleep & force-stop notes.",
+            details = "If Accessibility or Notification Access is greyed out on Android 13+, open App Info → 3-dot menu → Allow restricted settings. Keep Battery set to Unrestricted. Force-stopping LockOut pauses background checks until reopened unless Device Owner is active."
         )
     )
 

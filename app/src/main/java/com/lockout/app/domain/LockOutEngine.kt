@@ -174,6 +174,17 @@ class LockOutEngine(
         val epochDay = clockGuard.currentEpochDay()
         val isNewDayRollover = prefs.lastAutoReduceRolloverEpochDay != epochDay
 
+        // 0. Remove any exact duplicate schedule rows created before template dedupe
+        val seenSchedules = HashSet<String>()
+        val dedupeCandidates = db.scheduleDao().getAll()
+            .sortedWith(compareByDescending<com.lockout.app.data.db.ScheduleEntity> { it.isEnabled }.thenBy { it.scheduleId })
+        for (sched in dedupeCandidates) {
+            val key = "${sched.name}|${sched.daysMask}|${sched.startMinute}|${sched.endMinute}|${sched.groupIdsCsv}|${sched.packageNamesCsv}"
+            if (!seenSchedules.add(key)) {
+                db.scheduleDao().deleteById(sched.scheduleId)
+            }
+        }
+
         // 1. Apply due pending rule changes (looser limits / manual raises queued for today)
         val dueRules = db.pendingChangeDao().getDueRuleChanges(epochDay)
         for (pending in dueRules) {

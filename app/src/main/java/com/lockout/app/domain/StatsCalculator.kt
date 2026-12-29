@@ -25,7 +25,8 @@ data class StatsOverview(
     val weeklyBars: List<DailyBarPoint>,
     val dailyHistory: List<DailyStatsEntity>,
     val openReasonsToday: Map<String, Int>,
-    val openReasonsWeek: Map<String, Int>
+    val openReasonsWeek: Map<String, Int>,
+    val weeklyUsageByPkg: Map<String, Pair<Long, Int>> = emptyMap()
 )
 
 object StatsCalculator {
@@ -156,6 +157,12 @@ object StatsCalculator {
                 .groupBy { it.reason }
                 .mapValues { (_, items) -> items.sumOf { it.count } }
 
+            val weeklyUsageByPkg = weekUsage
+                .groupBy { it.packageName }
+                .mapValues { (_, list) ->
+                    list.sumOf { it.foregroundMillis } to list.sumOf { it.openCount }
+                }
+
             StatsOverview(
                 currentStreakDays = streak,
                 todayTimeSavedMillis = todayStats?.estimatedTimeSavedMillis ?: 0L,
@@ -166,7 +173,8 @@ object StatsCalculator {
                 weeklyBars = weeklyBars,
                 dailyHistory = allStats,
                 openReasonsToday = reasonsTodayMap,
-                openReasonsWeek = reasonsWeekMap
+                openReasonsWeek = reasonsWeekMap,
+                weeklyUsageByPkg = weeklyUsageByPkg
             )
         }
 

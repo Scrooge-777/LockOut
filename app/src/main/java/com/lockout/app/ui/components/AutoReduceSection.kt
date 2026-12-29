@@ -108,7 +108,7 @@ fun AutoReduceSection(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Enable auto reduce", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
+                    LockOutSwitch(
                         checked = config.enabled,
                         enabled = !lockExistingAutoReduce,
                         onCheckedChange = { enabled ->

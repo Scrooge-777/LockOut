@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.lockout.app.data.prefs.AppPrefs
 import com.lockout.app.domain.DeviceOwnerManager
 import com.lockout.app.domain.FriendCodeHasher
+import com.lockout.app.ui.components.LockOutSwitch
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricAmber
 import com.lockout.app.ui.theme.ElectricLime
@@ -122,17 +123,16 @@ fun ProtectionScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isDeviceOwner) "Device Owner: ACTIVE" else "Standard protection (weaker)",
+                        text = if (isDeviceOwner) "Device Owner active" else "Standard protection",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isDeviceOwner) ElectricLime else ElectricAmber
                     )
                     Text(
                         text = if (isDeviceOwner) {
-                            "OS-level protection is available. Always keep your release signing key backed up."
+                            "OS-level uninstall lock is on. Keep your release signing key backed up."
                         } else {
-                            "Without Device Owner, Accessibility tamper guard helps block Settings, " +
-                                "but Safe Mode, ADB, or a missed One UI dialog can still disable Device Admin."
+                            "Tamper guard blocks Settings, though Safe Mode or ADB can still remove Device Admin."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -147,12 +147,11 @@ fun ProtectionScreen(
                         modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Before enabling Device Owner", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Setup guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "• No factory reset needed, but Android usually requires removing Google/Samsung accounts temporarily during setup.\n" +
-                                "• On Samsung One UI, Secure Folder, Dual Messenger, Samsung Pass, and Find My Mobile may be limited.\n" +
-                                "• Re-add your accounts right after setup succeeds.\n" +
-                                "• BACK UP your release signing key (.jks + passwords). Without it you cannot update LockOut while Device Owner is active.",
+                            text = "• Remove Google/Samsung accounts temporarily for ADB setup (re-add right after; no reset).\n" +
+                                "• Secure Folder, Dual Messenger, Samsung Pass, and Find My Mobile may be affected.\n" +
+                                "• Back up your signing key so you can still install future updates.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -168,7 +167,7 @@ fun ProtectionScreen(
                                 }
                             )
                             Text(
-                                text = "I understand the Samsung impacts and backed up my signing key.",
+                                text = "I understand and backed up my key",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -237,11 +236,11 @@ fun ProtectionScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            LockOutSwitch(
                                 checked = blockDebugOn,
                                 enabled = !blockDebugOn || isSettingsDay,
                                 onCheckedChange = { wantBlock ->
-                                    if (!wantBlock && !isSettingsDay) return@Switch
+                                    if (!wantBlock && !isSettingsDay) return@LockOutSwitch
                                     val res = DeviceOwnerManager.setDebuggingBlocked(context, prefs, wantBlock)
                                     refreshState()
                                     scope.launch {
@@ -278,37 +277,39 @@ fun ProtectionScreen(
                 }
             }
 
-            // A9: Optional Friend Code (salted SHA-256 hash only)
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Emergency Friend Code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = if (hasFriendCode) {
-                            "Set (stored only as a salted SHA-256 hash). Give it to a trusted friend for emergency Device Owner removal outside $dayName."
-                        } else {
-                            "Optional: generate a one-time code to share with a friend. Only a salted hash is saved — never the plaintext code."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val code = FriendCodeHasher.generateCode()
-                            val salt = FriendCodeHasher.generateSaltHex()
-                            val digest = FriendCodeHasher.hash(code, salt)
-                            prefs.friendCodeSaltHex = salt
-                            prefs.friendCodeHashHex = digest
-                            hasFriendCode = true
-                            generatedCodeToShow = code
-                        },
-                        enabled = !hasFriendCode || isSettingsDay,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            // A9: Optional Friend Code (only needed when Device Owner is active or already set)
+            if (isDeviceOwner || hasFriendCode) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (hasFriendCode) "Regenerate Friend Code ($dayName)" else "Generate Friend Code")
+                        Text("Friend Code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (hasFriendCode) {
+                                "Active. A trusted friend can use this to remove Device Owner outside $dayName."
+                            } else {
+                                "Create a one-time backup code for a friend in case you need emergency removal outside $dayName."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val code = FriendCodeHasher.generateCode()
+                                val salt = FriendCodeHasher.generateSaltHex()
+                                val digest = FriendCodeHasher.hash(code, salt)
+                                prefs.friendCodeSaltHex = salt
+                                prefs.friendCodeHashHex = digest
+                                hasFriendCode = true
+                                generatedCodeToShow = code
+                            },
+                            enabled = !hasFriendCode || isSettingsDay,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text(if (hasFriendCode) "New code ($dayName)" else "Create Friend Code")
+                        }
                     }
                 }
             }
@@ -319,12 +320,11 @@ fun ProtectionScreen(
                     modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Remaining bypasses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("What can still bypass", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "• Hardware recovery-mode factory reset (cannot be stopped by any app).\n" +
-                            "• ADB commands if \"Block USB / Wireless Debugging\" is left OFF.\n" +
-                            "• Samsung Secure Folder / Dual Messenger profiles created separately.\n" +
-                            "• OS-level bugs or flashing firmware via PC.",
+                        text = "• Recovery-mode factory reset\n" +
+                            "• ADB commands (unless USB debugging is blocked)\n" +
+                            "• Separate Secure Folder or Dual Messenger profiles",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

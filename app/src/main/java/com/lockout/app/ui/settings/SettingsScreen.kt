@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.lockout.app.BuildConfig
 import com.lockout.app.data.prefs.ThemeMode
 import com.lockout.app.domain.LiveTimerMath
+import com.lockout.app.ui.components.LockOutSwitch
 import com.lockout.app.ui.components.v2Card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,6 +82,7 @@ fun SettingsScreen(
     pauseBeforeOpenEnabled: Boolean,
     pauseDurationSeconds: Int,
     askWhyEnabled: Boolean,
+    anyPauseEnabled: Boolean = pauseBeforeOpenEnabled,
     protectionCheckEnabled: Boolean,
     showAutoReduceOption: Boolean = false,
     settingsDay: DayOfWeek,
@@ -176,11 +178,6 @@ fun SettingsScreen(
             // 1. Look
             item {
                 SettingsCategoryCard(title = "Look") {
-                    Text(
-                        text = "Choose light, dark, or match your phone theme.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
@@ -193,7 +190,7 @@ fun SettingsScreen(
                     RowDivider()
                     SettingSwitchRow(
                         title = "Material You",
-                        subtitle = "Match accent colours to your wallpaper.",
+                        subtitle = "Match phone wallpaper colours",
                         checked = useMaterialYou,
                         onCheckedChange = { onUpdateTheme(themeMode, it, accentColorArgb) }
                     )
@@ -230,9 +227,9 @@ fun SettingsScreen(
                     SettingActionRow(
                         title = "Settings day: $dayName",
                         subtitle = if (isSettingsDay) {
-                            "Unlocked today — looser limits apply tomorrow."
+                            "Unlocked today · changes apply tomorrow"
                         } else {
-                            "Loosening or removing limits opens every $dayName."
+                            "Loosening opens every $dayName"
                         },
                         actionLabel = "Manage",
                         onClick = onOpenLimits
@@ -240,15 +237,9 @@ fun SettingsScreen(
                     RowDivider()
                     SettingSwitchRow(
                         title = "Show Auto reduce",
-                        subtitle = "Show optional midnight step-down controls on app sheets.",
+                        subtitle = "Auto-step limits down on app sheets",
                         checked = showAutoReduceOption,
                         onCheckedChange = onToggleShowAutoReduce
-                    )
-                    RowDivider()
-                    Text(
-                        text = "Tightening or adding limits works any day.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -259,7 +250,7 @@ fun SettingsScreen(
                 SettingsCategoryCard(title = "Focus") {
                     SettingSwitchRow(
                         title = "Pause before opening",
-                        subtitle = "Show a breathing screen before limited apps open.",
+                        subtitle = "Short countdown before opening limited apps",
                         checked = pauseBeforeOpenEnabled,
                         onCheckedChange = { onUpdateNewOptions(it, pauseSec, askWhyEnabled, protectionCheckEnabled) }
                     )
@@ -278,17 +269,19 @@ fun SettingsScreen(
                             valueRange = 3f..60f
                         )
                     }
-                    RowDivider()
-                    SettingSwitchRow(
-                        title = "Ask why",
-                        subtitle = "Pick Bored, Reply, Work, or Other on the pause screen.",
-                        checked = askWhyEnabled,
-                        onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseSec, it, protectionCheckEnabled) }
-                    )
+                    if (anyPauseEnabled || pauseBeforeOpenEnabled || askWhyEnabled) {
+                        RowDivider()
+                        SettingSwitchRow(
+                            title = "Ask why",
+                            subtitle = "Pick Bored, Reply, Work, or Other before opening",
+                            checked = askWhyEnabled,
+                            onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseSec, it, protectionCheckEnabled) }
+                        )
+                    }
                     RowDivider()
                     SettingSwitchRow(
                         title = "Protection check on Today",
-                        subtitle = "Warn if a permission or battery setting turns off.",
+                        subtitle = "Warn if a needed permission turns off",
                         checked = protectionCheckEnabled,
                         onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseSec, askWhyEnabled, it) }
                     )
@@ -300,7 +293,7 @@ fun SettingsScreen(
                 SettingsCategoryCard(title = "Bedtime") {
                     SettingSwitchRow(
                         title = "Enable bedtime block",
-                        subtitle = "Lock chosen apps overnight; passes are disabled.",
+                        subtitle = "Lock selected apps overnight",
                         checked = bedtimeEnabled,
                         onCheckedChange = { onUpdateBedtime(it, bedtimeStartMinute, bedtimeEndMinute) }
                     )
@@ -330,8 +323,8 @@ fun SettingsScreen(
             item {
                 SettingsCategoryCard(title = "Backup") {
                     Text(
-                        text = if (isSettingsDay) "Export anytime. Restore is unlocked today."
-                        else "Export anytime. Restore opens every $dayName.",
+                        text = if (isSettingsDay) "Export anytime · Restore open today"
+                        else "Export anytime · Restore opens on $dayName",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -349,7 +342,7 @@ fun SettingsScreen(
                             enabled = isSettingsDay,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) { Text("Restore") }
+                        ) { Text(if (isSettingsDay) "Restore" else "Restore ($dayName)") }
                     }
                 }
             }
@@ -359,28 +352,28 @@ fun SettingsScreen(
                 SettingsCategoryCard(title = "Protection & health") {
                     SettingActionRow(
                         title = "Protection health",
-                        subtitle = "Last heartbeat, last lock fired, battery & permissions.",
+                        subtitle = "Service status, battery & permissions",
                         actionLabel = "Open",
                         onClick = onOpenHealth
                     )
                     RowDivider()
                     SettingActionRow(
-                        title = "Strict protection (Device Owner)",
-                        subtitle = "OS-level uninstall lock, Friend Code & remaining bypasses.",
+                        title = "Strict protection",
+                        subtitle = "Device Owner & uninstall lock",
                         actionLabel = "Open",
                         onClick = onOpenProtection
                     )
                     RowDivider()
                     SettingActionRow(
                         title = "Focus & extra rules",
-                        subtitle = "Focus Now, Schedules, Morning lock, Quarantine, Tasks & Grayscale.",
+                        subtitle = "Focus Now, schedules & extra locks",
                         actionLabel = "Open",
                         onClick = onOpenFocusRules
                     )
                     RowDivider()
                     SettingActionRow(
                         title = "Review permissions",
-                        subtitle = "Check Usage, Overlay, Accessibility, Admin & battery.",
+                        subtitle = "Check setup steps",
                         actionLabel = "Open",
                         onClick = onOpenPermissions
                     )
@@ -389,10 +382,10 @@ fun SettingsScreen(
 
             // 7. Help / User manual (always readable even when Settings Day is locked)
             item {
-                SettingsCategoryCard(title = "User manual") {
+                SettingsCategoryCard(title = "Help") {
                     SettingActionRow(
                         title = "User manual",
-                        subtitle = "All 13 guides — readable anytime, even when locked.",
+                        subtitle = "Guides & troubleshooting",
                         actionLabel = "Open",
                         onClick = onOpenHelp
                     )
@@ -458,7 +451,7 @@ fun SettingsScreen(
                 var tapCount by remember { mutableIntStateOf(0) }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "LockOut · 100% offline & private · v${BuildConfig.VERSION_NAME}",
+                    text = "LockOut v${BuildConfig.VERSION_NAME} · Offline",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -550,7 +543,7 @@ private fun SettingSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        LockOutSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

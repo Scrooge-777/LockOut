@@ -58,6 +58,7 @@ import com.lockout.app.data.prefs.AppPrefs
 import com.lockout.app.domain.BlockingFeaturesMath
 import com.lockout.app.domain.GrayscaleController
 import com.lockout.app.domain.LiveTimerMath
+import com.lockout.app.ui.components.LockOutSwitch
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricAmber
 import com.lockout.app.ui.theme.ElectricLime
@@ -100,6 +101,7 @@ fun FocusAndSchedulesScreen(
     var pickTimeOn by remember { mutableStateOf(prefs.pickYourTimeEnabled) }
     var quarantineOn by remember { mutableStateOf(prefs.newAppQuarantineEnabled) }
     var grayscaleOn by remember { mutableStateOf(prefs.grayscaleNearLimitEnabled) }
+    var showGrayscaleSetup by remember { mutableStateOf(false) }
     var newTaskTitle by remember { mutableStateOf("") }
 
     val focusRemMs = BlockingFeaturesMath.focusRemainingMillis(
@@ -141,7 +143,7 @@ fun FocusAndSchedulesScreen(
                     modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Focus Now (no cancel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Focus Now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (focusRemMs > 0L) {
                         Text(
                             text = "Active · ${LiveTimerMath.formatHms(focusRemMs)} left",
@@ -150,13 +152,13 @@ fun FocusAndSchedulesScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Chosen groups stay locked until the timer ends. No cancel allowed.",
+                            text = "Selected groups stay locked until the timer ends.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Text(
-                            text = "Block selected groups for 15–120 min immediately.",
+                            text = "Lock selected groups for 15–120m (cannot stop early).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -175,7 +177,7 @@ fun FocusAndSchedulesScreen(
                             }
                         } else {
                             Text(
-                                text = "Create a group in Limits → Groups first to use Focus Now.",
+                                text = "Add a group in Limits → Groups first.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ElectricAmber
                             )
@@ -244,9 +246,18 @@ fun FocusAndSchedulesScreen(
                             FilterChip(
                                 selected = false,
                                 onClick = {
+                                    val duplicate = schedules.any {
+                                        it.name == tpl.name &&
+                                            it.startMinute == tpl.startMinute &&
+                                            it.endMinute == tpl.endMinute
+                                    }
                                     scope.launch {
-                                        onAddSchedule(tpl)
-                                        snackbar.showSnackbar("Added \"${tpl.name}\"")
+                                        if (duplicate) {
+                                            snackbar.showSnackbar("\"${tpl.name}\" is already added")
+                                        } else {
+                                            onAddSchedule(tpl)
+                                            snackbar.showSnackbar("Added \"${tpl.name}\"")
+                                        }
                                     }
                                 },
                                 label = { Text("+ ${tpl.name}") }
@@ -255,7 +266,7 @@ fun FocusAndSchedulesScreen(
                     }
                     if (schedules.isEmpty()) {
                         Text(
-                            text = "No schedules yet. Tap a template above (e.g. Exam week).",
+                            text = "No schedules yet. Tap a template above.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -274,15 +285,16 @@ fun FocusAndSchedulesScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
+                                LockOutSwitch(
                                     checked = s.isEnabled,
                                     enabled = !s.isEnabled || isSettingsDay,
                                     onCheckedChange = { en ->
-                                        if (!en && !isSettingsDay) return@Switch
+                                        if (!en && !isSettingsDay) return@LockOutSwitch
                                         scope.launch { onToggleSchedule(s, en) }
                                     }
                                 )
-                                if (isSettingsDay) {
+                                // Allow deleting inactive schedules anytime; active schedules only on Settings Day
+                                if (!s.isEnabled || isSettingsDay) {
                                     IconButton(onClick = { scope.launch { onDeleteSchedule(s) } }) {
                                         Icon(Icons.Default.Close, contentDescription = "Delete schedule")
                                     }
@@ -299,10 +311,10 @@ fun FocusAndSchedulesScreen(
                     modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Daily friction rules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Extra locks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     ToggleLine(
                         title = "Morning lock (45m)",
-                        subtitle = "Locks limited apps for 45 min after first unlock each day.",
+                        subtitle = "Blocks limited apps for 45m after first unlock",
                         checked = morningLockOn,
                         enabled = !morningLockOn || isSettingsDay,
                         onCheckedChange = {
@@ -313,7 +325,7 @@ fun FocusAndSchedulesScreen(
                     )
                     ToggleLine(
                         title = "Growing pause",
-                        subtitle = "10s → 20s → 40s → 60s cap on repeated opens today.",
+                        subtitle = "Longer wait (10s–60s) on repeat opens",
                         checked = growingPauseOn,
                         enabled = !growingPauseOn || isSettingsDay,
                         onCheckedChange = {
@@ -324,7 +336,7 @@ fun FocusAndSchedulesScreen(
                     )
                     ToggleLine(
                         title = "Pick-your-time",
-                        subtitle = "Choose 2, 5, or 10 min on open; closes automatically.",
+                        subtitle = "Choose 2, 5, or 10m when opening",
                         checked = pickTimeOn,
                         enabled = !pickTimeOn || isSettingsDay,
                         onCheckedChange = {
@@ -334,7 +346,7 @@ fun FocusAndSchedulesScreen(
                         }
                     )
                     Text(
-                        text = "Total daily budget across limited apps: ${if (totalBudgetMin <= 0) "Off" else "${totalBudgetMin}m"}",
+                        text = "Daily budget: ${if (totalBudgetMin <= 0) "Off" else "${totalBudgetMin}m"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -363,7 +375,7 @@ fun FocusAndSchedulesScreen(
                 ) {
                     ToggleLine(
                         title = "Quarantine new apps",
-                        subtitle = "Locks newly installed non-essential apps until $dayName.",
+                        subtitle = "Block newly installed apps until $dayName",
                         checked = quarantineOn,
                         enabled = !quarantineOn || isSettingsDay,
                         onCheckedChange = {
@@ -396,7 +408,7 @@ fun FocusAndSchedulesScreen(
                 ) {
                     Text("\"Do this instead\" tasks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Shown on Lock and Pause screens to break the scrolling loop.",
+                        text = "Shown on Lock & Pause screens",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -443,7 +455,7 @@ fun FocusAndSchedulesScreen(
                 ) {
                     ToggleLine(
                         title = "Grayscale near limit",
-                        subtitle = "Turns screen grey with <= 5 min left. Always restores colour on exit, crash & reboot.",
+                        subtitle = if (hasGrayscalePerm) "Turns screen grey with <= 5m left" else "Requires one-time ADB permission",
                         checked = grayscaleOn,
                         enabled = hasGrayscalePerm,
                         onCheckedChange = {
@@ -453,20 +465,25 @@ fun FocusAndSchedulesScreen(
                         }
                     )
                     if (!hasGrayscalePerm) {
-                        Text(
-                            text = "Grant once via ADB:\n${GrayscaleController.GRANT_ADB_COMMAND}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ElectricAmber
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Grayscale ADB", GrayscaleController.GRANT_ADB_COMMAND))
-                                scope.launch { snackbar.showSnackbar("ADB command copied") }
-                            },
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Copy ADB command") }
+                        TextButton(onClick = { showGrayscaleSetup = !showGrayscaleSetup }) {
+                            Text(if (showGrayscaleSetup) "Hide ADB setup" else "Show ADB setup")
+                        }
+                        if (showGrayscaleSetup) {
+                            Text(
+                                text = GrayscaleController.GRANT_ADB_COMMAND,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ElectricAmber
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Grayscale ADB", GrayscaleController.GRANT_ADB_COMMAND))
+                                    scope.launch { snackbar.showSnackbar("ADB command copied") }
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text("Copy ADB command") }
+                        }
                     }
                 }
             }
@@ -491,7 +508,7 @@ private fun ToggleLine(
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+        LockOutSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 

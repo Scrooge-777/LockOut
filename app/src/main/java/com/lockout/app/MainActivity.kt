@@ -429,6 +429,7 @@ class MainActivity : ComponentActivity() {
                         pauseBeforeOpenEnabled = pauseBeforeOpen,
                         pauseDurationSeconds = pauseDurationSec,
                         askWhyEnabled = askWhy,
+                        anyPauseEnabled = pauseBeforeOpen || app.prefs.growingPauseEnabled || app.prefs.pickYourTimeEnabled,
                         protectionCheckEnabled = protectionCheck,
                         showAutoReduceOption = showAutoReduceOption,
                         settingsDay = settingsDay,
