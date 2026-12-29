@@ -2,6 +2,20 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.1.0] — 2026-12-29 (Universal Multi-OEM Android Compatibility · 3.2 MB)
+### Added / Changed
+- **Cross-OEM background survival & setup (`OemCompatibilityHelper.kt`, `OnboardingScreen.kt`, `HealthScreen.kt`):**
+  - Adapted GitHub open-source OEM patterns (`AutoStarter`, *Don't Kill My App*, *Mindful*, *TimeLimit*) for **Samsung, Xiaomi/Redmi/POCO (MIUI/HyperOS), Oppo/Realme (ColorOS), OnePlus (OxygenOS), Vivo/iQOO (FuntouchOS), Huawei/Honor, Asus, Nokia/HMD, and Pixel/AOSP**.
+  - Added verified component intents + safe battery fallbacks for OEM Autostart, Battery Saver ("No restrictions"), and MIUI Background Pop-up permission screens, plus Android 13+ `POST_NOTIFICATIONS` onboarding prompt and Health status.
+- **Universal allowlist & tamper guard (`NeverLockAllowlist.kt`, `TamperGuardMatcher.kt`, `UsageTracker.kt`):**
+  - Dynamically resolves and never locks every phone's default Dialer (`TelecomManager`), Emergency Call, Default Launcher, Default SMS, and Settings app, and excludes active keyboards (`DEFAULT_INPUT_METHOD`) as transient overlays across all brands.
+  - Expanded tamper guard to Xiaomi Security Center/Package Installer, ColorOS/Oppo/OnePlus Safecenter/AppDetail, Vivo iQOO Secure/PermissionManager, and Huawei/Honor System Manager.
+- **Expanded browsers & MIUI background pop-up lock fallback (`LockOutAccessibilityService.kt`):**
+  - Added Xiaomi Mi Browser, Vivo Browser, Oppo/HeyTap Browser, Huawei Browser, Vivaldi, Kiwi, Via, Tor + heuristic URL field detection for newly installed browsers + automatic `GLOBAL_ACTION_HOME` fallback alongside `InstantLockOverlay` (`TYPE_ACCESSIBILITY_OVERLAY`) if an OEM blocks background Activity launch.
+- **Verified:** **31/31** unit tests passing, `lintVitalRelease` clean, universal pure-DEX APK (`minSdk 29`, `targetSdk 35`, zero `INTERNET` permission, **`3.2 MB`**).
+
+---
+
 ## [v3.0.2] — 2026-12-29 (Instant Lock Overlay, Upgraded Lock Timer & TEMP Dev Mode · 3.1 MB)
 ### Fixed / Added
 - **Zero-flash instant locking (`InstantLockOverlay.kt`, `LockOutEngine.kt`, `LockOutAccessibilityService.kt`, `MonitorForegroundService.kt`, `accessibility_service_config.xml`):**

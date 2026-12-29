@@ -54,6 +54,8 @@ fun HealthScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val oem = com.lockout.app.domain.OemCompatibilityHelper.profileFor()
+    val hasResolvableOemMenu = com.lockout.app.domain.OemCompatibilityHelper.hasResolvableAutoStart(context)
     val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
     val fmt = DateTimeFormatter.ofPattern("MMM d, HH:mm:ss").withZone(ZoneId.systemDefault())
     val hbAgeSec = if (lastHeartbeatElapsedMs > 0L && nowElapsedMs >= lastHeartbeatElapsedMs) {
@@ -169,13 +171,35 @@ fun HealthScreen(
             }
             item {
                 HealthRow(
-                    title = "Samsung battery (Unrestricted)",
-                    detail = if (permissions.batteryUnrestricted) "Unrestricted — background monitor protected" else "Optimized — Samsung may stop LockOut",
+                    title = "Battery & background (${oem.displayName})",
+                    detail = if (permissions.batteryUnrestricted) "Unrestricted — background monitor protected" else oem.batteryReason,
                     ok = permissions.batteryUnrestricted,
+                    onFix = {
+                        com.lockout.app.domain.OemCompatibilityHelper.openOemBackgroundSettings(context)
+                    }
+                )
+            }
+            if (oem.requiresAutoStart || oem.requiresBackgroundPopup || hasResolvableOemMenu) {
+                item {
+                    HealthRow(
+                        title = "OEM Autostart & pop-up windows",
+                        detail = oem.autoStartTip ?: oem.recentsLockTip,
+                        ok = false,
+                        actionLabel = "Configure",
+                        onFix = { com.lockout.app.domain.OemCompatibilityHelper.openAutoStartOnly(context) }
+                    )
+                }
+            }
+            item {
+                HealthRow(
+                    title = "Post notifications (Android 13+)",
+                    detail = if (permissions.postNotificationsGranted) "Allowed — 5m & 1m warnings active" else "Off — warning notifications hidden by OS",
+                    ok = permissions.postNotificationsGranted,
                     onFix = {
                         runCatching {
                             context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }
@@ -218,6 +242,7 @@ private fun HealthRow(
     title: String,
     detail: String,
     ok: Boolean,
+    actionLabel: String = "Fix",
     onFix: (() -> Unit)?
 ) {
     Row(
@@ -238,7 +263,7 @@ private fun HealthRow(
         }
         if (!ok && onFix != null) {
             TextButton(onClick = onFix, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Fix")
+                Text(actionLabel)
             }
         }
     }

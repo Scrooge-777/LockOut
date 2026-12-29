@@ -480,6 +480,18 @@ class UsageTracker(
             "com.sec.android.app.launcher",
             "com.android.launcher3",
             "com.google.android.apps.nexuslauncher",
+            "com.miui.home",
+            "com.mi.android.globallauncher",
+            "com.oppo.launcher",
+            "com.realme.launcher",
+            "net.oneplus.launcher",
+            "com.oneplus.launcher",
+            "com.bbk.launcher2",
+            "com.vivo.launcher",
+            "com.huawei.android.launcher",
+            "com.hihonor.android.launcher",
+            "com.motorola.launcher3",
+            "com.nothing.launcher",
             "com.android.systemui"
         )
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -507,9 +519,18 @@ class UsageTracker(
 
     private fun isTransientOverlayPackage(pkg: String): Boolean {
         val lower = pkg.lowercase()
-        return lower == "com.android.systemui" ||
+        val defaultImePkg = runCatching {
+            android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+            )?.substringBefore('/')?.lowercase()
+        }.getOrNull()
+        return (defaultImePkg != null && lower == defaultImePkg) ||
+            lower == "com.android.systemui" ||
             lower.contains("inputmethod") ||
             lower.contains("honeyboard") ||
+            lower.contains("gboard") ||
+            lower.contains("swiftkey") ||
             lower.contains("permissioncontroller") ||
             lower == "android"
     }

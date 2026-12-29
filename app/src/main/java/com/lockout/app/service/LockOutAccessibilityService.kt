@@ -171,7 +171,16 @@ class LockOutAccessibilityService : AccessibilityService() {
             "com.microsoft.emmx" -> listOf("com.microsoft.emmx:id/url_bar")
             "com.opera.browser" -> listOf("com.opera.browser:id/url_field")
             "com.duckduckgo.mobile.android" -> listOf("com.duckduckgo.mobile.android:id/omnibarTextInput")
-            else -> listOf("$browserPkg:id/url_bar", "$browserPkg:id/location_bar")
+            "com.mi.globalbrowser", "com.android.browser" -> listOf(
+                "$browserPkg:id/url",
+                "$browserPkg:id/url_bar",
+                "$browserPkg:id/search_hint"
+            )
+            "com.vivo.browser" -> listOf("com.vivo.browser:id/url_bar", "com.vivo.browser:id/title_bar_url")
+            "com.heytap.browser", "com.coloros.browser" -> listOf("$browserPkg:id/url_bar", "$browserPkg:id/search_url")
+            "com.huawei.browser" -> listOf("com.huawei.browser:id/url_bar", "com.huawei.browser:id/search_text")
+            "com.vivaldi.browser", "com.kiwibrowser.browser" -> listOf("$browserPkg:id/url_bar")
+            else -> listOf("$browserPkg:id/url_bar", "$browserPkg:id/location_bar", "$browserPkg:id/url", "$browserPkg:id/omnibarTextInput")
         }
         for (id in candidateIds) {
             val nodes = root.findAccessibilityNodeInfosByViewId(id)
@@ -180,7 +189,31 @@ class LockOutAccessibilityService : AccessibilityService() {
                 if (!txt.isNullOrBlank()) return txt
             }
         }
-        return null
+        // Heuristic fallback for unfamiliar OEM/3rd-party browsers discovered dynamically
+        return findHeuristicUrlText(root)
+    }
+
+    private fun findHeuristicUrlText(root: AccessibilityNodeInfo): String? {
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo?, depth: Int): String? {
+            if (node == null || depth > 7 || visited >= 60) return null
+            visited++
+            val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+            val looksLikeUrlField = node.isEditable ||
+                "url" in viewId || "address" in viewId || "omnibox" in viewId || "location" in viewId
+            if (looksLikeUrlField) {
+                val txt = node.text?.toString()?.trim()
+                if (!txt.isNullOrBlank() && "." in txt && !txt.contains('\n') && txt.length <= 250) {
+                    return txt
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val hit = walk(node.getChild(i), depth + 1)
+                if (hit != null) return hit
+            }
+            return null
+        }
+        return walk(root, 0)
     }
 
     private fun collectVisibleText(root: AccessibilityNodeInfo?): String {
@@ -210,18 +243,28 @@ class LockOutAccessibilityService : AccessibilityService() {
             prefs.lastLockFiredPkg = label
         }
         LockOutNotificationListenerService.cancelLockedNow()
-        LockScreenActivity.launch(
-            context = this,
-            packageName = pkg,
-            appLabel = label,
-            detail = eval.detailMessage,
-            unlockInfo = eval.unlockInfo,
-            todayUsageMillis = eval.todayUsageMillis,
-            canUsePass = eval.canUsePass,
-            blockedUrl = blockedUrl,
-            unlockTargetElapsedMs = eval.unlockTargetElapsedMs ?: 0L,
-            unlockWindowMs = eval.unlockWindowMs ?: 0L
-        )
+        runCatching {
+            LockScreenActivity.launch(
+                context = this,
+                packageName = pkg,
+                appLabel = label,
+                detail = eval.detailMessage,
+                unlockInfo = eval.unlockInfo,
+                todayUsageMillis = eval.todayUsageMillis,
+                canUsePass = eval.canUsePass,
+                blockedUrl = blockedUrl,
+                unlockTargetElapsedMs = eval.unlockTargetElapsedMs ?: 0L,
+                unlockWindowMs = eval.unlockWindowMs ?: 0L
+            )
+        }
+        // Fallback for Xiaomi MIUI / ColorOS when "Display pop-up windows in background" isn't enabled yet:
+        // if LockScreenActivity hasn't resumed after 450ms, still boot user Home so the app stays blocked!
+        scope.launch {
+            kotlinx.coroutines.delay(450L)
+            if (lastLockedPackage == pkg && currentForegroundPackage == pkg) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        }
     }
 
     private fun resolveLabel(pkg: String): String {
@@ -295,7 +338,17 @@ class LockOutAccessibilityService : AccessibilityService() {
             "org.mozilla.firefox_beta",
             "com.microsoft.emmx",
             "com.opera.browser",
-            "com.duckduckgo.mobile.android"
+            "com.duckduckgo.mobile.android",
+            "com.mi.globalbrowser",
+            "com.android.browser",
+            "com.vivo.browser",
+            "com.heytap.browser",
+            "com.coloros.browser",
+            "com.huawei.browser",
+            "com.vivaldi.browser",
+            "com.kiwibrowser.browser",
+            "mark.via.gp",
+            "org.torproject.torbrowser"
         )
     }
 

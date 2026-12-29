@@ -877,4 +877,40 @@ class LockOutUnitTests {
         assertEquals(300_000L, locked.unlockTargetElapsedMs)
         assertEquals(10 * 60_000L, locked.unlockWindowMs)
     }
+
+    @Test
+    fun oemCompatibilityProfilesAndTamperGuardWorkAcrossAllMajorPhoneBrands() {
+        val oem = com.lockout.app.domain.OemCompatibilityHelper
+        val brands = listOf(
+            "Samsung" to "samsung",
+            "Xiaomi" to "Redmi",
+            "OPPO" to "Realme",
+            "OnePlus" to "OnePlus",
+            "vivo" to "iQOO",
+            "HUAWEI" to "HONOR",
+            "asus" to "asus",
+            "HMD Global" to "Nokia",
+            "Google" to "Pixel"
+        )
+        for ((mfg, br) in brands) {
+            val profile = oem.profileFor(mfg, br)
+            assertTrue("Missing batteryTitle for $mfg", profile.batteryTitle.isNotBlank())
+            assertTrue("Missing batteryReason for $mfg", profile.batteryReason.isNotBlank())
+            assertTrue("Missing recentsLockTip for $mfg", profile.recentsLockTip.isNotBlank())
+        }
+        assertEquals(com.lockout.app.domain.OemFamily.XIAOMI, oem.detectFamily("Xiaomi", "POCO"))
+        assertTrue(oem.autoStartComponentCandidates(com.lockout.app.domain.OemFamily.XIAOMI).isNotEmpty())
+        assertTrue(oem.autoStartComponentCandidates(com.lockout.app.domain.OemFamily.OPPO_REALME).isNotEmpty())
+        assertTrue(oem.autoStartComponentCandidates(com.lockout.app.domain.OemFamily.VIVO).isNotEmpty())
+        assertTrue(oem.autoStartComponentCandidates(com.lockout.app.domain.OemFamily.HUAWEI_HONOR).isNotEmpty())
+
+        // Cross-OEM TamperGuard blocks Force Stop / Uninstall / Deactivate on Xiaomi, ColorOS, Vivo, Huawei too
+        val matcher = com.lockout.app.domain.TamperGuardMatcher
+        assertTrue(matcher.isDangerousTamperScreen("com.miui.securitycenter", "App info LockOut Force stop Uninstall"))
+        assertTrue(matcher.isDangerousTamperScreen("com.miui.packageinstaller", "Uninstall LockOut?"))
+        assertTrue(matcher.isDangerousTamperScreen("com.coloros.safecenter", "LockOut Clear data Force stop"))
+        assertTrue(matcher.isDangerousTamperScreen("com.oplus.appdetail", "LockOut App info Uninstall"))
+        assertTrue(matcher.isDangerousTamperScreen("com.iqoo.secure", "LockOut Disable"))
+        assertTrue(matcher.isDangerousTamperScreen("com.huawei.systemmanager", "LockOut Force stop"))
+    }
 }

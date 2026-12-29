@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.lockout.app.domain.OemCompatibilityHelper
 import com.lockout.app.domain.PermissionChecklistState
 import com.lockout.app.service.LockOutDeviceAdminReceiver
 import com.lockout.app.ui.theme.QuietMint
@@ -78,7 +79,8 @@ private data class StepSpec(
     val reason: String,
     val isRequired: Boolean,
     val skipImpact: String?,
-    val restrictedHelp: Boolean
+    val restrictedHelp: Boolean,
+    val extraHint: String? = null
 )
 
 @Composable
@@ -91,6 +93,11 @@ fun OnboardingScreen(
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(0) }
     val total = 7
+    val notifPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) {
+        onFinishOnboarding()
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -147,12 +154,14 @@ fun OnboardingScreen(
                     },
                     label = "onboarding"
                 ) { current ->
-                    if (current < 6) {
+                if (current < 6) {
                         val spec = specFor(current)
                         val granted = isGranted(current, permissions)
                         PermissionPage(
                             spec = spec,
                             granted = granted,
+                            isBatteryStep = current == 2,
+                            onOpenOemAutoStart = { OemCompatibilityHelper.openAutoStartOnly(context) },
                             onOpenAppInfo = { openAppInfo(context) }
                         )
                     } else {
@@ -201,7 +210,13 @@ fun OnboardingScreen(
                 }
             } else {
                 Button(
-                    onClick = onFinishOnboarding,
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissions.postNotificationsGranted) {
+                            notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onFinishOnboarding()
+                        }
+                    },
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -218,8 +233,12 @@ fun OnboardingScreen(
 private fun PermissionPage(
     spec: StepSpec,
     granted: Boolean,
+    isBatteryStep: Boolean = false,
+    onOpenOemAutoStart: () -> Unit = {},
     onOpenAppInfo: () -> Unit
 ) {
+    val context = LocalContext.current
+    val oem = remember { OemCompatibilityHelper.profileFor() }
     var showRestricted by remember { mutableStateOf(false) }
 
     Column(
@@ -263,6 +282,24 @@ private fun PermissionPage(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (isBatteryStep) {
+            spec.extraHint?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (oem.requiresAutoStart || OemCompatibilityHelper.hasResolvableAutoStart(context)) {
+                TextButton(
+                    onClick = onOpenOemAutoStart,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Open ${oem.displayName} Autostart / Pop-up settings")
+                }
+            }
+        }
 
         if (!spec.isRequired && !granted && spec.skipImpact != null) {
             Text(
@@ -371,13 +408,24 @@ private fun SettingsDayPage(
     }
 }
 
-private fun specFor(step: Int): StepSpec = when (step) {
-    0 -> StepSpec(LockOutIcons.QueryStats, "Usage Access", "Counts on-screen time without background audio.", true, null, false)
-    1 -> StepSpec(LockOutIcons.Layers, "Display Over Apps", "Shows the 30-second countdown and lock screen.", false, "No countdown banner over apps.", false)
-    2 -> StepSpec(LockOutIcons.BatteryChargingFull, "Unrestricted Battery", "Keeps LockOut running on Samsung One UI.", false, "Samsung may pause limit checks.", false)
-    3 -> StepSpec(LockOutIcons.AccessibilityNew, "Accessibility Guard", "Detects apps instantly, blocks sites and split-screen.", false, "Website and split-screen blocking won't work.", true)
-    4 -> StepSpec(LockOutIcons.NotificationsOff, "Notification Access", "Hides notifications from locked apps.", false, "Locked apps can still show notifications.", true)
-    else -> StepSpec(LockOutIcons.AdminPanelSettings, "Uninstall Protection", "Makes uninstalling harder while limits are active.", false, "LockOut can be uninstalled anytime.", false)
+private fun specFor(step: Int): StepSpec {
+    val oem = OemCompatibilityHelper.profileFor()
+    return when (step) {
+        0 -> StepSpec(LockOutIcons.QueryStats, "Usage Access", "Counts on-screen time without background audio.", true, null, false)
+        1 -> StepSpec(LockOutIcons.Layers, "Display Over Apps", "Shows the 30-second countdown and lock screen.", false, "No countdown banner over apps.", false)
+        2 -> StepSpec(
+            icon = LockOutIcons.BatteryChargingFull,
+            title = oem.batteryTitle,
+            reason = oem.batteryReason,
+            isRequired = false,
+            skipImpact = "${oem.displayName} may pause background checks.",
+            restrictedHelp = false,
+            extraHint = oem.autoStartTip
+        )
+        3 -> StepSpec(LockOutIcons.AccessibilityNew, "Accessibility Guard", "Detects apps instantly, blocks sites and split-screen.", false, "Website and split-screen blocking won't work.", true)
+        4 -> StepSpec(LockOutIcons.NotificationsOff, "Notification Access", "Hides notifications from locked apps.", false, "Locked apps can still show notifications.", true)
+        else -> StepSpec(LockOutIcons.AdminPanelSettings, "Uninstall Protection", "Makes uninstalling harder while limits are active.", false, "LockOut can be uninstalled anytime.", false)
+    }
 }
 
 private fun isGranted(step: Int, p: PermissionChecklistState): Boolean = when (step) {
@@ -399,9 +447,9 @@ private fun launchAction(step: Int, context: Context) {
             if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
                 runCatching {
                     context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
-                }.onFailure { openAppInfo(context) }
+                }.onFailure { OemCompatibilityHelper.openOemBackgroundSettings(context) }
             } else {
-                openAppInfo(context)
+                OemCompatibilityHelper.openOemBackgroundSettings(context)
             }
         }
         3 -> context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

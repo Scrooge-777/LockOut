@@ -10,15 +10,35 @@ package com.lockout.app.domain
 object TamperGuardMatcher {
 
     val GUARDED_SYSTEM_PACKAGES = setOf(
+        // AOSP / Google Android
         "com.android.settings",
-        "com.samsung.android.settings",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
-        "com.samsung.android.packageinstaller",
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
+        // Samsung One UI
+        "com.samsung.android.settings",
+        "com.samsung.android.packageinstaller",
         "com.samsung.android.lool", // Samsung Device Care
-        "com.samsung.android.sm"    // Samsung Smart Manager
+        "com.samsung.android.sm",   // Samsung Smart Manager
+        // Xiaomi / Redmi / POCO (MIUI / HyperOS)
+        "com.miui.securitycenter",
+        "com.miui.packageinstaller",
+        "com.miui.powerkeeper",
+        // Oppo / Realme / OnePlus (ColorOS / OxygenOS)
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.oplus.appdetail",
+        "com.coloros.appmanager",
+        "com.oneplus.security",
+        "com.oplus.battery",
+        // Vivo / iQOO (FuntouchOS / OriginOS)
+        "com.iqoo.secure",
+        "com.vivo.permissionmanager",
+        "com.vivo.abe",
+        // Huawei / Honor (EMUI / MagicOS)
+        "com.huawei.systemmanager",
+        "com.hihonor.systemmanager"
     )
 
     private val LOCKOUT_MARKERS = listOf(

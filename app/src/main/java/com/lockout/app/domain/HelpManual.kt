@@ -28,8 +28,8 @@ object HelpManual {
             id = "permissions_setup",
             category = "Setup",
             title = "Permissions setup",
-            summary = "Grant Usage Access, Overlay, Accessibility, Notifications, Admin & Battery.",
-            details = "Usage Access tracks on-screen time (required). Display Over Apps draws the 30s warning countdown. Accessibility enforces instant lock, website blocking, multi-window checks, and anti-bypass. Notification Access hides locked-app alerts. Device Admin makes uninstalling harder. Set Battery to Unrestricted on Samsung so LockOut keeps running."
+            summary = "Grant Usage Access, Overlay, Accessibility, Notifications, Admin & OEM Battery.",
+            details = "Usage Access tracks on-screen time (required). Display Over Apps draws the 30s warning countdown. Accessibility enforces instant lock, website blocking, multi-window checks, and anti-bypass across Samsung, Xiaomi, Oppo/Realme, OnePlus, Vivo, Huawei, and stock Android. Notification Access hides locked-app alerts. Device Admin makes uninstalling harder. On MIUI/HyperOS, ColorOS, FuntouchOS, and EMUI also allow Autostart, Unrestricted battery, and Display pop-up windows in background."
         ),
         HelpEntry(
             id = "app_group_limits",
@@ -105,15 +105,15 @@ object HelpManual {
             id = "health_screen",
             category = "Help",
             title = "Protection health",
-            summary = "Live heartbeat, last lock fired, Samsung battery & Fix buttons.",
-            details = "Open Settings → Protection health (or tap Fix on Today's warning card) to see every permission, last engine heartbeat timestamp, last lock fired, Samsung battery status, Device Owner state, and one-tap Fix links."
+            summary = "Live heartbeat, last lock fired, OEM battery/Autostart & Fix buttons.",
+            details = "Open Settings → Protection health (or tap Fix on Today's warning card) to see every permission, last engine heartbeat timestamp, last lock fired, phone-specific battery & Autostart status, notification permission, Device Owner state, and one-tap Fix links."
         ),
         HelpEntry(
             id = "troubleshooting",
             category = "Help",
             title = "Troubleshooting",
-            summary = "Restricted settings, Samsung battery sleep, force-stop & OS limits.",
-            details = "If Accessibility or Notification Access is greyed out on Android 13+, open App Info → 3-dot menu → Allow restricted settings. Keep Battery set to Unrestricted so Samsung Device Care doesn't sleep LockOut. Note: Android disables non-root services after an OS force-stop until LockOut is reopened; Safe Mode, ADB force-stop/uninstall, Secure Folder, and Dual Messenger cannot be blocked without Device Owner (DPC)."
+            summary = "Restricted settings, Samsung/MIUI/ColorOS battery sleep, force-stop & OS limits.",
+            details = "If Accessibility or Notification Access is greyed out on Android 13+, open App Info → 3-dot menu → Allow restricted settings. Keep Battery set to Unrestricted on Samsung Device Care / Android, and on Xiaomi (MIUI/HyperOS), Oppo/Realme (ColorOS), OnePlus, Vivo, or Huawei also enable Autostart, Display pop-up windows in background, and lock LockOut in Recents. Note: Android disables non-root services after an OS force-stop until LockOut is reopened; Safe Mode, ADB force-stop/uninstall, Secure Folder, and Dual Messenger cannot be blocked without Device Owner (DPC)."
         )
     )
 
