@@ -11,9 +11,9 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v3.1.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.1.0)
-[![Tests](https://img.shields.io/badge/unit%20tests-31%2F31%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
+[![Version](https://img.shields.io/badge/version-v3.2.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.2.0)
+[![Tests](https://img.shields.io/badge/unit%20tests-32%2F32%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
 
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v3.2.0`](../../releases/tag/v3.2.0) | **Electric Home Widget (3.2 MB)** | Resizable v3 widget (`#0B0D18`, `#23263E` border), today total (tap → Breakdown), `Xd streak` pill, `↻` refresh, Focus/alert line, 3 color-coded Lime/Amber/Red app progress bars, **32/32** tests |
 | [`v3.1.0`](../../releases/tag/v3.1.0) | **All-Phone OEM Edition (3.2 MB)** | Xiaomi/MIUI/HyperOS, Oppo/Realme, OnePlus, Vivo, Huawei, Samsung & AOSP Autostart/Pop-up/Battery guides, cross-OEM Tamper Guard & dynamic Dialer/Launcher/IME allowlists, 18+ browsers + heuristic URL bar, **31/31** tests |
 | [`v3.0.2`](../../releases/tag/v3.0.2) | **Instant Lock & Countdown (3.1 MB)** | Zero-flash `TYPE_ACCESSIBILITY_OVERLAY` shield + O(1) lock cache, frame-0 `HH:MM:SS` Lock Screen timer + Focus/Cooldown countdowns, TEMP 7-tap Developer tester (in `CLEANUP_LIST.md`), **30/30** tests |
 | [`v3.0.1`](../../releases/tag/v3.0.1) | **Clock & Timezone Fix (3.1 MB)** | Air-tight monotonic timers & usage tracking across manual Date/Time/timezone changes & reboots, cleaner `TodayUsageRing` legend, debug-only `+1 Test Day`/`Reset Clock`, **29/29** tests |

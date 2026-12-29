@@ -2,6 +2,16 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.2.0] — 2026-12-29 (Electric Home Screen Widget · 3.2 MB)
+### Added / Changed
+- **Upgraded Home Screen Widget (`LockOutWidgetProvider.kt`, `WidgetFormatter.kt`, `widget_lockout.xml`, `xml-v31/lockout_widget_info.xml`):**
+  - Styled to match LockOut v3 (`#0B0D18` `24dp` rounded card, `1dp` `#23263E` hairline border, `#C6FF3D` accents).
+  - Shows **today's total screen time** (tap → opens **Screen time breakdown**), **`● Xd streak`** pill, **`↻` Refresh** button (`goAsync()`), dynamic **Focus Now / Protection alert** line, and up to **3 limited apps** with color-coded **Lime / Amber (<5m) / Red (Locked)** progress bars (`4dp` rounded) + time left.
+  - Resizable `4×2`–`3×2` (`minResize 140×90dp`), Android 12+ `previewLayout`, refreshes on boot/time change/rule save/app resume.
+- **Verified:** **32/32** unit tests passing (added `WidgetFormatter` test suite), `lintVitalRelease` clean, **`3.2 MB`** APK.
+
+---
+
 ## [v3.1.0] — 2026-12-29 (Universal Multi-OEM Android Compatibility · 3.2 MB)
 ### Added / Changed
 - **Cross-OEM background survival & setup (`OemCompatibilityHelper.kt`, `OnboardingScreen.kt`, `HealthScreen.kt`):**

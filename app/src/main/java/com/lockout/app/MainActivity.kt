@@ -88,12 +88,23 @@ private data class InspectedApp(
 )
 
 class MainActivity : ComponentActivity() {
+    private var openBreakdownTrigger by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_BREAKDOWN, false)) {
+            openBreakdownTrigger++
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as LockOutApp
         val newAppPkg = intent?.getStringExtra("new_app_pkg")
         val newAppLabel = intent?.getStringExtra("new_app_label")
+        val launchBreakdown = intent?.getBooleanExtra(EXTRA_OPEN_BREAKDOWN, false) == true
 
         setContent {
             var themeMode by remember { mutableStateOf(app.prefs.themeMode) }
@@ -114,7 +125,10 @@ class MainActivity : ComponentActivity() {
                 var showHealth by remember { mutableStateOf(false) }
                 var showProtection by remember { mutableStateOf(false) }
                 var showFocusRules by remember { mutableStateOf(false) }
-                var showBreakdown by remember { mutableStateOf(false) }
+                var showBreakdown by remember { mutableStateOf(launchBreakdown) }
+                LaunchedEffect(openBreakdownTrigger) {
+                    if (openBreakdownTrigger > 0) showBreakdown = true
+                }
                 var prefillWeakestHour by remember { mutableStateOf<Int?>(null) }
                 var editAllApps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
                 var selectedTab by remember { mutableIntStateOf(0) }
@@ -200,6 +214,7 @@ class MainActivity : ComponentActivity() {
                         yesterdaySameTimeMs = app.usageTracker.getYesterdaySameTimeOfDayMillis()
                         statsOverview = StatsCalculator.computeOverview(app.database, epochDay)
                         hourlyUsageToday = app.usageTracker.getHourlyUsageToday()
+                        com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                     }
                 }
 
@@ -223,6 +238,7 @@ class MainActivity : ComponentActivity() {
                     val previous = app.database.appRuleDao().getByPackage(proposed.packageName)
                     when (app.engine.saveRuleWithPolicy(proposed)) {
                         RuleChangeDecision.APPLY_NOW -> {
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                             // Show Undo for 10 seconds on new/tighter limits
                             val dismissJob = scope.launch {
                                 delay(10_000L)
@@ -693,7 +709,7 @@ class MainActivity : ComponentActivity() {
                         isSettingsDay = isSettingsDay,
                         settingsDayName = settingsDayName,
                         showAutoReduceOption = showAutoReduceOption,
-                        onDismiss = { inspectedApp = null },
+                                onDismiss = { inspectedApp = null },
                         onSave = { proposed ->
                             inspectedApp = null
                             scope.launch { saveRuleWithUndo(proposed) }
@@ -702,5 +718,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_BREAKDOWN = "open_breakdown"
     }
 }

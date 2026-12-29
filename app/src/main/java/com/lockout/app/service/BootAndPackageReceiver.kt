@@ -42,6 +42,7 @@ class BootAndPackageReceiver : BroadcastReceiver() {
                 if (app.prefs.onboardingCompleted) {
                     MonitorForegroundService.start(context)
                 }
+                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(context)
             }
 
             Intent.ACTION_TIME_CHANGED,
@@ -52,6 +53,7 @@ class BootAndPackageReceiver : BroadcastReceiver() {
                 if (app.prefs.onboardingCompleted) {
                     MonitorForegroundService.start(context)
                 }
+                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(context)
             }
 
             Intent.ACTION_PACKAGE_ADDED -> {

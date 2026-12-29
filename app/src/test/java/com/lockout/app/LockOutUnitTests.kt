@@ -913,4 +913,27 @@ class LockOutUnitTests {
         assertTrue(matcher.isDangerousTamperScreen("com.iqoo.secure", "LockOut Disable"))
         assertTrue(matcher.isDangerousTamperScreen("com.huawei.systemmanager", "LockOut Force stop"))
     }
+
+    @Test
+    fun widgetFormatterComputesCompactDurationsTiersAndProgressPercent() {
+        val fmt = com.lockout.app.widget.WidgetFormatter
+        assertEquals("0m", fmt.formatCompactDuration(0L))
+        assertEquals("45m", fmt.formatCompactDuration(45 * 60_000L))
+        assertEquals("2h 15m", fmt.formatCompactDuration(135 * 60_000L))
+
+        val ok = fmt.buildRow("Instagram", isLocked = false, remainingMillis = 20 * 60_000L, limitMinutes = 30, badgeFallback = "30m")
+        assertEquals(com.lockout.app.widget.WidgetTier.LIME, ok.tier)
+        assertEquals("20m left", ok.statusText)
+        assertEquals(33, ok.progressPercent)
+
+        val warn = fmt.buildRow("YouTube", isLocked = false, remainingMillis = 3 * 60_000L, limitMinutes = 30, badgeFallback = "30m")
+        assertEquals(com.lockout.app.widget.WidgetTier.AMBER, warn.tier)
+        assertEquals("3m left", warn.statusText)
+        assertEquals(90, warn.progressPercent)
+
+        val locked = fmt.buildRow("TikTok", isLocked = true, remainingMillis = 0L, limitMinutes = 15, badgeFallback = "15m")
+        assertEquals(com.lockout.app.widget.WidgetTier.RED, locked.tier)
+        assertEquals("Locked", locked.statusText)
+        assertEquals(100, locked.progressPercent)
+    }
 }
