@@ -415,6 +415,7 @@ class MainActivity : ComponentActivity() {
                             showFocusRules = true
                         },
                         onInspectApp = { pkg, lbl -> openInspect(pkg, lbl) },
+                        onSyncRecentHistory = { app.usageTracker.syncPastDaysNow() },
                         onBack = { showBreakdown = false }
                     )
 

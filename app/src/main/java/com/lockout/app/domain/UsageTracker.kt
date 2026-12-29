@@ -110,16 +110,19 @@ class UsageTracker(
             )
         }
 
+        val lookbackStartMs = startOfDayMs - PRE_MIDNIGHT_LOOKBACK_MS
         val excludedPackages = resolveExcludedPackages()
         if (!isClockTampered) {
-            backfillPast6DaysIfNeeded(epochDay, zone, excludedPackages, nowMs)
+            syncPastDaysWithOsEvents(epochDay, zone, excludedPackages, nowMs)
+        } else {
+            prefs.clockTamperedEpochDay = epochDay
         }
         val existingDbRows = db.dailyUsageDao().getForDay(epochDay).associateBy { it.packageName }
         val existingHourlyRows = db.hourlyUsageDao().getForDay(epochDay).associateBy { it.hour to it.packageName }
 
         // If clock/timezone is actively tampered, UsageEvents carry spoofed wall timestamps and cannot be trusted cleanly;
         // preserve high-water Room rows (updated second-by-second by accrueMonotonicDelta) without losing or resetting usage.
-        val rawEvents = if (isClockTampered) null else queryRawEvents(startOfDayMs, clampedEndMs)
+        val rawEvents = if (isClockTampered) null else queryRawEvents(lookbackStartMs, clampedEndMs)
         if (rawEvents == null && existingDbRows.isNotEmpty()) {
             val pm = context.packageManager
             val snapshots = existingDbRows.values
@@ -172,13 +175,18 @@ class UsageTracker(
         val keyguardUnlocks = replay.keyguardUnlocks
         val lastForegroundPkg = replay.lastForegroundPackage
 
-        // Monotonic high-water merge: clock changes can NEVER shrink previously recorded usage or opens
+        // Sync 1:1 with OS UsageEvents during normal operation; preserve maxOf only if clock tampering happened today
+        val preserveHighWater = prefs.clockTamperedEpochDay == epochDay
         val pm = context.packageManager
-        val allPkgs = (totals.keys + existingDbRows.keys).filter { it !in excludedPackages }
+        val allPkgs = if (preserveHighWater) {
+            (totals.keys + existingDbRows.keys).filter { it !in excludedPackages }
+        } else {
+            totals.keys.filter { it !in excludedPackages }
+        }
         val entities = allPkgs.mapNotNull { pkg ->
             val prev = existingDbRows[pkg]
-            val mergedMs = maxOf(prev?.foregroundMillis ?: 0L, totals[pkg] ?: 0L)
-            val mergedOpens = maxOf(prev?.openCount ?: 0, opens[pkg] ?: 0)
+            val mergedMs = if (preserveHighWater) maxOf(prev?.foregroundMillis ?: 0L, totals[pkg] ?: 0L) else (totals[pkg] ?: 0L)
+            val mergedOpens = if (preserveHighWater) maxOf(prev?.openCount ?: 0, opens[pkg] ?: 0) else (opens[pkg] ?: 0)
             if (mergedMs <= 0L) null else DailyUsageEntity(
                 epochDay = epochDay,
                 packageName = pkg,
@@ -187,20 +195,27 @@ class UsageTracker(
                 lastUpdatedEpochMs = nowMs
             )
         }
+        // Always keep today's Room table aligned with fresh replay when clock wasn't tampered
+        if (!preserveHighWater) {
+            db.dailyUsageDao().deleteForDay(epochDay)
+        }
         if (entities.isNotEmpty()) {
             db.dailyUsageDao().upsertAll(entities)
         }
 
-        // R2: Persist per-app hourly buckets (monotonic maxOf merge)
-        val allHourKeys = replay.hourlyMillisByPkg.keys + existingHourlyRows.keys
-        val hourlyEntities = allHourKeys.mapNotNull { key ->
-            val mergedMs = maxOf(existingHourlyRows[key]?.foregroundMillis ?: 0L, replay.hourlyMillisByPkg[key] ?: 0L)
-            if (mergedMs <= 0L) null else HourlyUsageEntity(
-                epochDay = epochDay,
-                hour = key.first,
-                packageName = key.second,
-                foregroundMillis = mergedMs
-            )
+        // Persist exact per-app hourly buckets (0..23)
+        val hourlyEntities = if (preserveHighWater) {
+            (replay.hourlyMillisByPkg.keys + existingHourlyRows.keys).mapNotNull { key ->
+                val mergedMs = maxOf(existingHourlyRows[key]?.foregroundMillis ?: 0L, replay.hourlyMillisByPkg[key] ?: 0L)
+                if (mergedMs <= 0L) null else HourlyUsageEntity(epochDay, key.first, key.second, mergedMs)
+            }
+        } else {
+            replay.hourlyMillisByPkg.entries.mapNotNull { (key, ms) ->
+                if (ms <= 0L) null else HourlyUsageEntity(epochDay, key.first, key.second, ms)
+            }
+        }
+        if (!preserveHighWater) {
+            db.hourlyUsageDao().deleteForDay(epochDay)
         }
         if (hourlyEntities.isNotEmpty()) {
             db.hourlyUsageDao().upsertAll(hourlyEntities)
@@ -286,6 +301,7 @@ class UsageTracker(
                 UsageEvents.Event.ACTIVITY_STOPPED -> ReplayEventType.PAUSED_OR_STOPPED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> ReplayEventType.SCREEN_OFF_OR_SHUTDOWN
+                18 -> ReplayEventType.KEYGUARD_SHOWN // UsageEvents.Event.KEYGUARD_SHOWN (API 28+)
                 UsageEvents.Event.SCREEN_INTERACTIVE -> ReplayEventType.SCREEN_ON
                 UsageEvents.Event.KEYGUARD_HIDDEN -> ReplayEventType.KEYGUARD_HIDDEN
                 else -> continue
@@ -295,82 +311,80 @@ class UsageTracker(
         return out
     }
 
-    private suspend fun backfillPast6DaysIfNeeded(
+    suspend fun syncPastDaysNow() = withContext(Dispatchers.IO) {
+        if (!PermissionChecker.hasUsageStatsPermission(context) || clockGuard.isClockOrTimezoneTampered()) return@withContext
+        val zone = clockGuard.pinnedZoneId()
+        val epochDay = clockGuard.currentEpochDay(zoneId = zone)
+        syncPastDaysWithOsEvents(epochDay, zone, resolveExcludedPackages(), clockGuard.currentEpochMillis(zoneId = zone), force = true)
+    }
+
+    /**
+     * Re-syncs recent days (past 7 days) cleanly from Android's raw UsageEvents so BOTH daily totals AND
+     * hourly buckets (for 7x24 heatmap & per-day details) stay 1:1 with the phone's own UsageStats / Digital Wellbeing.
+     */
+    private suspend fun syncPastDaysWithOsEvents(
         todayEpochDay: Long,
         zone: ZoneId,
         excludedPackages: Set<String>,
-        nowMs: Long
+        nowMs: Long,
+        force: Boolean = false
     ) {
-        val existingDays = db.dailyUsageDao().getSince(todayEpochDay - 6L)
-            .map { it.epochDay }
-            .toSet()
+        val existingHourlyDays = db.hourlyUsageDao().getSince(todayEpochDay - 7L)
+            .map { it.epochDay }.toSet()
 
-        for (offset in 1L..6L) {
+        for (offset in 1L..7L) {
             val day = todayEpochDay - offset
-            if (day in existingDays) continue
+            if (!force && day in existingHourlyDays) continue
             val localDate = LocalDate.ofEpochDay(day)
             val startMs = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
             val endMs = localDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val rawEvents = queryRawEvents(startMs - PRE_MIDNIGHT_LOOKBACK_MS, endMs) ?: continue
+            if (rawEvents.none { it.timestampMs in startMs until endMs }) continue
 
-            val events = usageStatsManager.queryEvents(startMs, endMs)
-            val ev = UsageEvents.Event()
-            val active = mutableMapOf<String, Long>()
-            val totals = mutableMapOf<String, Long>()
-            val opens = mutableMapOf<String, Int>()
-            var lastPkg: String? = null
+            val replay = UsageEventReplayer.replay(
+                events = rawEvents,
+                excludedPackages = excludedPackages,
+                windowStartMs = startMs,
+                windowEndMs = endMs,
+                isInteractiveNow = false,
+                zoneId = zone
+            )
+            if (replay.dailyMillisByPkg.isEmpty()) continue
 
-            while (events.hasNextEvent()) {
-                events.getNextEvent(ev)
-                val pkg = ev.packageName ?: continue
-                val ts = ev.timeStamp
-                when (ev.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> {
-                        if (pkg !in excludedPackages) {
-                            val stale = active.keys.filter { it != pkg }
-                            for (other in stale) {
-                                val s = active.remove(other)
-                                if (s != null && ts > s) totals[other] = (totals[other] ?: 0L) + (ts - s)
-                            }
-                            if (pkg !in active) active[pkg] = ts
-                            if (pkg != "com.android.systemui" && pkg != lastPkg) {
-                                opens[pkg] = (opens[pkg] ?: 0) + 1
-                                lastPkg = pkg
-                            }
-                        } else if (pkg != "com.android.systemui") {
-                            for ((p, s) in active) if (ts > s) totals[p] = (totals[p] ?: 0L) + (ts - s)
-                            active.clear()
-                            lastPkg = null
-                        }
-                    }
-                    UsageEvents.Event.ACTIVITY_PAUSED,
-                    UsageEvents.Event.ACTIVITY_STOPPED -> {
-                        val s = active.remove(pkg)
-                        if (s != null && ts > s && pkg !in excludedPackages) {
-                            totals[pkg] = (totals[pkg] ?: 0L) + (ts - s)
-                        }
-                    }
-                    UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-                    UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                        for ((p, s) in active) if (ts > s && p !in excludedPackages) totals[p] = (totals[p] ?: 0L) + (ts - s)
-                        active.clear()
-                        lastPkg = null
-                    }
-                }
-            }
-
-            val dayEntities = totals.entries
+            val dayEntities = replay.dailyMillisByPkg.entries
                 .filter { it.key !in excludedPackages && it.value > 0L }
                 .map { (pkg, ms) ->
                     DailyUsageEntity(
                         epochDay = day,
                         packageName = pkg,
                         foregroundMillis = ms,
-                        openCount = opens[pkg] ?: 0,
+                        openCount = replay.openCountsByPkg[pkg] ?: 0,
                         lastUpdatedEpochMs = nowMs
                     )
                 }
             if (dayEntities.isNotEmpty()) {
+                db.dailyUsageDao().deleteForDay(day)
                 db.dailyUsageDao().upsertAll(dayEntities)
+            }
+            val hourlyEntities = replay.hourlyMillisByPkg.entries
+                .filter { it.value > 0L }
+                .map { (key, ms) ->
+                    HourlyUsageEntity(
+                        epochDay = day,
+                        hour = key.first,
+                        packageName = key.second,
+                        foregroundMillis = ms
+                    )
+                }
+            if (hourlyEntities.isNotEmpty()) {
+                db.hourlyUsageDao().deleteForDay(day)
+                db.hourlyUsageDao().upsertAll(hourlyEntities)
+            }
+            if (replay.keyguardUnlocks > 0) {
+                val curStats = db.dailyStatsDao().getForDay(day) ?: DailyStatsEntity(epochDay = day)
+                if (replay.keyguardUnlocks > curStats.phoneUnlocks) {
+                    db.dailyStatsDao().upsert(curStats.copy(phoneUnlocks = replay.keyguardUnlocks))
+                }
             }
         }
     }
@@ -492,7 +506,17 @@ class UsageTracker(
             "com.hihonor.android.launcher",
             "com.motorola.launcher3",
             "com.nothing.launcher",
-            "com.android.systemui"
+            "com.android.systemui",
+            // System overlays / lockscreens / AOD / system dialogs that Digital Wellbeing excludes
+            "com.samsung.android.app.aodservice",
+            "com.samsung.android.app.cocktailbarservice",
+            "com.samsung.android.app.appsedge",
+            "com.samsung.android.biometrics.app.setting",
+            "com.samsung.android.app.telephonyui",
+            "com.android.intentresolver",
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.samsung.android.permissioncontroller"
         )
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val homeResolve = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -533,5 +557,9 @@ class UsageTracker(
             lower.contains("swiftkey") ||
             lower.contains("permissioncontroller") ||
             lower == "android"
+    }
+
+    companion object {
+        private const val PRE_MIDNIGHT_LOOKBACK_MS = 6L * 3_600_000L
     }
 }

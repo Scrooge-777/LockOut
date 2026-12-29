@@ -936,4 +936,65 @@ class LockOutUnitTests {
         assertEquals("Locked", locked.statusText)
         assertEquals(100, locked.progressPercent)
     }
+
+    @Test
+    fun usageEventReplayerClipsCrossMidnightWithoutPreMidnightOpens() {
+        val zone = ZoneOffset.UTC
+        val dayStart = LocalDate.of(2026, 3, 2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = dayStart + 12 * 3_600_000L
+        val events = listOf(
+            // Started 10m before midnight, stayed active 25m after midnight -> only 25m belongs to Mar 2, 0 opens added today
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart - 10 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart + 25 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.PAUSED_OR_STOPPED
+            )
+        )
+        val res = com.lockout.app.domain.UsageEventReplayer.replay(
+            events = events,
+            excludedPackages = setOf("com.lockout.app"),
+            windowStartMs = dayStart,
+            windowEndMs = dayEnd,
+            isInteractiveNow = false,
+            zoneId = zone
+        )
+        assertEquals(25 * 60_000L, res.dailyMillisByPkg["com.short.dramas"])
+        assertEquals(25 * 60_000L, res.hourlyMillisByPkg[0 to "com.short.dramas"])
+        assertEquals(0, res.openCountsByPkg["com.short.dramas"] ?: 0)
+    }
+
+    @Test
+    fun usageEventReplayerClosesSessionOnKeyguardShown() {
+        val zone = ZoneOffset.UTC
+        val dayStart = LocalDate.of(2026, 3, 2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = dayStart + 2 * 3_600_000L
+        val events = listOf(
+            com.lockout.app.domain.RawUsageEvent(
+                "com.instagram.android",
+                dayStart + 5 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED
+            ),
+            // Phone locked via Keyguard 10m later without waiting for a delayed activity pause
+            com.lockout.app.domain.RawUsageEvent(
+                "android",
+                dayStart + 15 * 60_000L,
+                com.lockout.app.domain.ReplayEventType.KEYGUARD_SHOWN
+            )
+        )
+        val res = com.lockout.app.domain.UsageEventReplayer.replay(
+            events = events,
+            excludedPackages = setOf("com.lockout.app"),
+            windowStartMs = dayStart,
+            windowEndMs = dayEnd,
+            isInteractiveNow = false,
+            zoneId = zone
+        )
+        assertEquals(10 * 60_000L, res.dailyMillisByPkg["com.instagram.android"])
+        assertEquals(1, res.openCountsByPkg["com.instagram.android"])
+    }
 }

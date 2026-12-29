@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -57,7 +58,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lockout.app.data.db.DailyStatsEntity
 import com.lockout.app.data.db.DailyUsageEntity
 import com.lockout.app.data.db.HourlyUsageEntity
 import com.lockout.app.data.db.LockOutDatabase
@@ -72,6 +75,7 @@ import com.lockout.app.ui.theme.ElectricCyan
 import com.lockout.app.ui.theme.ElectricLime
 import com.lockout.app.ui.theme.ElectricViolet
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -89,6 +93,7 @@ fun BreakdownScreen(
     todayTotalMillis: Long,
     onCreateScheduleForHour: (Int) -> Unit,
     onInspectApp: (String, String) -> Unit,
+    onSyncRecentHistory: (suspend () -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -100,13 +105,21 @@ fun BreakdownScreen(
 
     var allDaily by remember { mutableStateOf<List<DailyUsageEntity>>(emptyList()) }
     var weekHourly by remember { mutableStateOf<List<HourlyUsageEntity>>(emptyList()) }
+    var statsByDay by remember { mutableStateOf<Map<Long, DailyStatsEntity>>(emptyMap()) }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
 
     val weekEndDay = todayEpochDay - (weekOffset * 7L)
     val weekDays = remember(weekEndDay) { (6 downTo 0).map { weekEndDay - it } }
 
-    LaunchedEffect(todayEpochDay, weekEndDay) {
+    LaunchedEffect(todayEpochDay) {
+        onSyncRecentHistory?.invoke()
+        refreshTrigger++
+    }
+
+    LaunchedEffect(todayEpochDay, weekEndDay, refreshTrigger) {
         allDaily = database.dailyUsageDao().getSince(todayEpochDay - 35L)
         weekHourly = database.hourlyUsageDao().getRange(weekDays.first(), weekDays.last())
+        statsByDay = database.dailyStatsDao().getSince(todayEpochDay - 35L).associateBy { it.epochDay }
     }
 
     val weekDailyRows = remember(allDaily, weekDays) {
@@ -240,10 +253,27 @@ fun BreakdownScreen(
                             val d = LocalDate.ofEpochDay(selectedDayInWeek!!)
                             "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} · ${formatQuietDuration(dailyTotalsMap[selectedDayInWeek] ?: 0L)}"
                         } else {
-                            "Week total · ${formatQuietDuration(weekDailyRows.sumOf { it.foregroundMillis })} (tap a bar to filter)"
+                            "Week total · ${formatQuietDuration(weekDailyRows.sumOf { it.foregroundMillis })} (tap a bar for day details)"
                         }
                         Text(readoutLabel, style = MaterialTheme.typography.labelMedium, color = ElectricLime)
                     }
+                }
+            }
+
+            // Selected Day Details (Digital Wellbeing style: date, metrics, 24h chart, categories, full app list)
+            selectedDayInWeek?.let { day ->
+                item(key = "selected_day_detail_$day") {
+                    SelectedDayDetailCard(
+                        day = day,
+                        isToday = day == todayEpochDay,
+                        todayTotalMillis = todayTotalMillis,
+                        allDaily = allDaily,
+                        weekHourly = weekHourly,
+                        dayStats = statsByDay[day],
+                        pm = pm,
+                        onClearSelection = { selectedDayInWeek = null },
+                        onInspectApp = onInspectApp
+                    )
                 }
             }
 
@@ -505,4 +535,346 @@ private fun resolveLabelSafe(pm: android.content.pm.PackageManager, pkg: String)
         }
         pm.getApplicationLabel(info).toString()
     }.getOrDefault(pkg)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SelectedDayDetailCard(
+    day: Long,
+    isToday: Boolean,
+    todayTotalMillis: Long,
+    allDaily: List<DailyUsageEntity>,
+    weekHourly: List<HourlyUsageEntity>,
+    dayStats: DailyStatsEntity?,
+    pm: android.content.pm.PackageManager,
+    onClearSelection: () -> Unit,
+    onInspectApp: (String, String) -> Unit
+) {
+    var selectedHour by remember(day) { mutableStateOf<Int?>(null) }
+    var showAllApps by remember(day) { mutableStateOf(false) }
+
+    val dayRows = remember(allDaily, day) {
+        allDaily.filter { it.epochDay == day }.sortedByDescending { it.foregroundMillis }
+    }
+    val rowSumMs = remember(dayRows) { dayRows.sumOf { it.foregroundMillis } }
+    val dayTotalMs = if (isToday) maxOf(todayTotalMillis, rowSumMs) else rowSumMs
+    val dayTotalOpens = remember(dayRows) { dayRows.sumOf { it.openCount } }
+
+    val hourlyBuckets = remember(weekHourly, day) {
+        LongArray(24).also { buckets ->
+            weekHourly.filter { it.epochDay == day }.forEach { h ->
+                if (h.hour in 0..23) buckets[h.hour] += h.foregroundMillis
+            }
+        }
+    }
+    val maxHourMs = remember(hourlyBuckets) { hourlyBuckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
+
+    val dayCategories = remember(dayRows) {
+        dayRows.groupBy { resolveAndroidCategory(pm, it.packageName) }
+            .map { (cat, list) -> cat to list.sumOf { it.foregroundMillis } }
+            .filter { it.second > 0L }
+            .sortedByDescending { it.second }
+    }
+
+    val dateLabel = remember(day, isToday) {
+        val local = LocalDate.ofEpochDay(day)
+        val formatted = local.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
+        if (isToday) "Today · $formatted" else formatted
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header + All week button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = formatQuietDuration(dayTotalMs),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = ElectricLime
+                )
+            }
+            TextButton(onClick = onClearSelection) {
+                Text("All week", color = ElectricCyan)
+            }
+        }
+
+        // Unlocks, App opens, Time saved metrics row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DayMetricTile(
+                label = "Unlocks",
+                value = "${dayStats?.phoneUnlocks ?: 0}",
+                modifier = Modifier.weight(1f)
+            )
+            DayMetricTile(
+                label = "Opens",
+                value = "$dayTotalOpens",
+                modifier = Modifier.weight(1f)
+            )
+            DayMetricTile(
+                label = "Saved",
+                value = formatQuietDuration(dayStats?.estimatedTimeSavedMillis ?: 0L),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 24h Hourly chart for this day
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Hourly breakdown",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val readout = selectedHour?.let { hr ->
+                    String.format(Locale.getDefault(), "%02d:00–%02d:59 · %s", hr, hr, formatQuietDuration(hourlyBuckets[hr]))
+                } ?: "Tap an hour bar"
+                Text(
+                    text = readout,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selectedHour != null) ElectricLime else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (hourlyBuckets.sum() == 0L) {
+                Text(
+                    text = "No hourly breakdown recorded for this day.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp)
+                        .pointerInput(day) {
+                            detectTapGestures { offset ->
+                                val idx = ((offset.x / size.width) * 24f).toInt().coerceIn(0, 23)
+                                selectedHour = if (selectedHour == idx) null else idx
+                            }
+                        }
+                ) {
+                    val slotW = size.width / 24f
+                    val barW = (slotW * 0.62f).coerceAtLeast(4f)
+                    val bottomY = size.height
+                    for (hr in 0..23) {
+                        val ms = hourlyBuckets[hr]
+                        val frac = (ms.toFloat() / maxHourMs.toFloat()).coerceIn(0f, 1f)
+                        val barH = if (ms > 0L) (frac * (size.height - 6.dp.toPx())).coerceAtLeast(5.dp.toPx()) else 2.dp.toPx()
+                        val left = hr * slotW + (slotW - barW) / 2f
+                        val isSel = selectedHour == hr
+                        val dim = selectedHour != null && !isSel
+                        val topColor = when {
+                            ms <= 0L -> trackColor.copy(alpha = 0.5f)
+                            isSel -> ElectricLime
+                            dim -> ElectricCyan.copy(alpha = 0.35f)
+                            else -> ElectricCyan
+                        }
+                        val botColor = when {
+                            ms <= 0L -> trackColor.copy(alpha = 0.5f)
+                            isSel -> ElectricLime
+                            dim -> ElectricViolet.copy(alpha = 0.35f)
+                            else -> ElectricViolet
+                        }
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(listOf(topColor, botColor)),
+                            topLeft = Offset(left, bottomY - barH),
+                            size = Size(barW, barH),
+                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    listOf("0h", "6h", "12h", "18h", "23h").forEach { lbl ->
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // Category pills for that day
+        if (dayCategories.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Categories",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dayCategories.forEach { (cat, ms) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "$cat · ${formatQuietDuration(ms)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full ranked app list for that day
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Apps (${dayRows.size})",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (dayRows.isEmpty()) {
+                Text(
+                    text = "No app usage recorded for this day.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val maxAppMs = dayRows.first().foregroundMillis.coerceAtLeast(1L)
+                val visibleRows = if (showAllApps || dayRows.size <= 8) dayRows else dayRows.take(8)
+                visibleRows.forEach { row ->
+                    val appLabel = remember(row.packageName) { resolveLabelSafe(pm, row.packageName) }
+                    val frac = (row.foregroundMillis.toFloat() / maxAppMs.toFloat()).coerceIn(0.04f, 1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onInspectApp(row.packageName, appLabel) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppIconImage(
+                            packageName = row.packageName,
+                            contentDescription = appLabel,
+                            size = 34.dp,
+                            cornerRadius = 8.dp
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = appLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = formatQuietDuration(row.foregroundMillis),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ElectricLime
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Brush.horizontalGradient(listOf(ElectricLime, ElectricViolet)))
+                                    )
+                                }
+                                Text(
+                                    text = "${row.openCount} ${if (row.openCount == 1) "open" else "opens"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                if (dayRows.size > 8) {
+                    TextButton(
+                        onClick = { showAllApps = !showAllApps },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (showAllApps) "Show top 8 apps" else "Show all ${dayRows.size} apps",
+                            color = ElectricCyan
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

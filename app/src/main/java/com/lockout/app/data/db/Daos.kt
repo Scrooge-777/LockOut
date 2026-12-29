@@ -50,6 +50,9 @@ interface DailyUsageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: DailyUsageEntity)
 
+    @Query("DELETE FROM daily_usage WHERE epochDay = :epochDay")
+    suspend fun deleteForDay(epochDay: Long)
+
     @Query("DELETE FROM daily_usage WHERE epochDay < :cutoffEpochDay")
     suspend fun pruneOlderThan(cutoffEpochDay: Long)
 }

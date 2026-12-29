@@ -8,6 +8,7 @@ enum class ReplayEventType {
     RESUMED,
     PAUSED_OR_STOPPED,
     SCREEN_OFF_OR_SHUTDOWN,
+    KEYGUARD_SHOWN,
     SCREEN_ON,
     KEYGUARD_HIDDEN
 }
@@ -28,12 +29,12 @@ data class ReplayResult(
 )
 
 /**
- * Pure, unit-testable UsageEvents replayer (R1, R2, R3):
- * - Strictly clips all sessions to [windowStartMs, windowEndMs] (local midnight bounds)
- * - Merges multiple activities in the same package into one foreground session
- * - Closes stale un-paused apps when another non-transient app resumes
- * - Adds live active session using monotonic elapsed duration when provided
- * - Produces both daily totals AND exact per-app hourly buckets (0..23)
+ * Pure, unit-testable UsageEvents replayer synced 1:1 with Android/Digital Wellbeing:
+ * - Queries may include events shortly before windowStartMs so cross-midnight sessions (e.g. 23:50 -> 00:25)
+ *   are clipped cleanly at 00:00:00 instead of losing time or miscounting opens.
+ * - Closes active sessions on PAUSED/STOPPED, SCREEN_NON_INTERACTIVE, DEVICE_SHUTDOWN, and KEYGUARD_SHOWN.
+ * - Merges multiple activities in the same package into one foreground session.
+ * - Produces both daily totals AND exact per-app hourly buckets (0..23).
  */
 object UsageEventReplayer {
 
@@ -85,53 +86,59 @@ object UsageEventReplayer {
             }
         }
 
-        for (ev in events) {
+        val sortedEvents = events.sortedBy { it.timestampMs }
+        for (ev in sortedEvents) {
+            val rawTs = ev.timestampMs
+            if (rawTs > windowEndMs) continue
+            val inWindow = rawTs >= windowStartMs
             val pkg = ev.packageName
-            val ts = ev.timestampMs.coerceIn(windowStartMs, windowEndMs)
+
             when (ev.type) {
                 ReplayEventType.RESUMED -> {
                     if (pkg !in excludedPackages && !ev.isTransientOverlay) {
                         val stale = activeStarts.keys.filter { it != pkg }
                         for (other in stale) {
                             val s = activeStarts.remove(other)
-                            if (s != null) addInterval(other, s, ts)
-                            openTracker.onAppLeft(other, ts)
+                            if (s != null) addInterval(other, s, rawTs)
+                            if (inWindow) openTracker.onAppLeft(other, rawTs)
                         }
                         if (pkg !in activeStarts) {
-                            activeStarts[pkg] = ts
+                            activeStarts[pkg] = rawTs
                         }
-                        openTracker.onAppResumed(pkg, ts, false)
+                        if (inWindow) {
+                            openTracker.onAppResumed(pkg, rawTs, false)
+                        }
                         lastForegroundPkg = pkg
                     } else if (pkg !in excludedPackages && ev.isTransientOverlay) {
-                        openTracker.onAppResumed(pkg, ts, true)
+                        if (inWindow) openTracker.onAppResumed(pkg, rawTs, true)
                     } else if (!ev.isTransientOverlay) {
-                        // Home / LockOut came to foreground: close all active app sessions
                         for ((activePkg, s) in activeStarts) {
-                            addInterval(activePkg, s, ts)
+                            addInterval(activePkg, s, rawTs)
                         }
                         activeStarts.clear()
-                        openTracker.onExcludedHomeOrLockOut(ts)
+                        if (inWindow) openTracker.onExcludedHomeOrLockOut(rawTs)
                         lastForegroundPkg = pkg
                     }
                 }
 
                 ReplayEventType.PAUSED_OR_STOPPED -> {
                     val s = activeStarts.remove(pkg)
-                    if (s != null) addInterval(pkg, s, ts)
-                    if (!ev.isTransientOverlay) {
-                        openTracker.onAppLeft(pkg, ts)
+                    if (s != null) addInterval(pkg, s, rawTs)
+                    if (inWindow && !ev.isTransientOverlay) {
+                        openTracker.onAppLeft(pkg, rawTs)
                     }
                     if (lastForegroundPkg == pkg) lastForegroundPkg = null
                 }
 
-                ReplayEventType.SCREEN_OFF_OR_SHUTDOWN -> {
+                ReplayEventType.SCREEN_OFF_OR_SHUTDOWN,
+                ReplayEventType.KEYGUARD_SHOWN -> {
                     screenInteractive = false
                     for ((activePkg, s) in activeStarts) {
-                        addInterval(activePkg, s, ts)
+                        addInterval(activePkg, s, rawTs)
                     }
                     activeStarts.clear()
                     lastForegroundPkg = null
-                    openTracker.onScreenOff(ts)
+                    if (inWindow) openTracker.onScreenOff(rawTs)
                 }
 
                 ReplayEventType.SCREEN_ON -> {
@@ -139,7 +146,8 @@ object UsageEventReplayer {
                 }
 
                 ReplayEventType.KEYGUARD_HIDDEN -> {
-                    keyguardUnlocks++
+                    screenInteractive = true
+                    if (inWindow) keyguardUnlocks++
                 }
             }
         }

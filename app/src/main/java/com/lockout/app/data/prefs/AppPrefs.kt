@@ -46,6 +46,10 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_CLOCK_TAMPERED, false)
         set(value) = prefs.edit().putBoolean(KEY_CLOCK_TAMPERED, value).apply()
 
+    var clockTamperedEpochDay: Long
+        get() = prefs.getLong(KEY_CLOCK_TAMPERED_DAY, -1L)
+        set(value) = prefs.edit().putLong(KEY_CLOCK_TAMPERED_DAY, value).apply()
+
     var clockSpoofOffsetMs: Long
         get() = prefs.getLong(KEY_CLOCK_SPOOF_OFFSET, 0L)
         set(value) = prefs.edit().putLong(KEY_CLOCK_SPOOF_OFFSET, value).apply()
@@ -288,6 +292,7 @@ class AppPrefs(context: Context) {
         private const val KEY_ANCHOR_ELAPSED_MS = "anchor_elapsed_ms"
         private const val KEY_ANCHOR_ZONE_ID = "anchor_zone_id"
         private const val KEY_CLOCK_TAMPERED = "clock_tampered"
+        private const val KEY_CLOCK_TAMPERED_DAY = "clock_tampered_day"
         private const val KEY_CLOCK_SPOOF_OFFSET = "clock_spoof_offset"
         private const val KEY_DEBUG_DAY_OFFSET = "debug_day_offset"
         private const val KEY_TEMP_DEV_MENU = "temp_dev_menu"

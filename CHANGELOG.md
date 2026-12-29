@@ -2,6 +2,19 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.3.0] — 2026-12-29 (Digital Wellbeing Day Breakdown & 1:1 Usage Sync · 3.2 MB)
+### Fixed / Added
+- **1:1 OS Screen Time & History Sync (`UsageEventReplayer.kt`, `UsageTracker.kt`, `Daos.kt`, `AppPrefs.kt`):**
+  - Replaced sticky normal-day `maxOf` DB accumulation with exact Android `UsageEvents` replay (`DailyUsageDao.deleteForDay` + `upsertAll`), keeping `maxOf` fallback strictly for clock-tampered days (`clockTamperedEpochDay`).
+  - Added `6h` pre-midnight lookback + strict `[00:00, now]` clipping so sessions spanning midnight (e.g. `23:50 → 00:25`) count only today's minutes without miscounting opens.
+  - Closed foreground sessions on `KEYGUARD_SHOWN` (`18`) alongside `SCREEN_NON_INTERACTIVE` / `DEVICE_SHUTDOWN`, and filtered non-app Samsung/One UI overlays (`aodservice`, `cocktailbarservice`, `appsedge`, `biometrics`, `intentresolver`, `permissioncontroller`).
+  - Replaced skip-if-exists past backfill with `syncPastDaysWithOsEvents` + `syncPastDaysNow()`, syncing **both** `daily_usage` and `hourly_usage` for the past 7 days so yesterday & the `7×24` heatmap match OS UsageStats.
+- **Digital-Wellbeing-style Selected Day Details (`BreakdownScreen.kt`, `MainActivity.kt`):**
+  - Tapping any day bar in **Screen time breakdown** opens an inline card with the day's formatted date, total screen time, `"All week"` reset, **Unlocks / Opens / Saved** metric tiles, interactive **24-hour (`0h–23h`) bar chart** with tap readout, day category pills, and the full ranked app list with proportion bars and tap-to-inspect.
+- **Verified:** **34/34** unit tests passing, `lintVitalRelease` clean, zero `INTERNET` permission.
+
+---
+
 ## [v3.2.0] — 2026-12-29 (Electric Home Screen Widget · 3.2 MB)
 ### Added / Changed
 - **Upgraded Home Screen Widget (`LockOutWidgetProvider.kt`, `WidgetFormatter.kt`, `widget_lockout.xml`, `xml-v31/lockout_widget_info.xml`):**
