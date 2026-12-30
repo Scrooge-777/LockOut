@@ -11,8 +11,8 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v3.4.1-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.4.1)
+[![Version](https://img.shields.io/badge/version-v3.4.2-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.4.2)
 [![Tests](https://img.shields.io/badge/unit%20tests-39%2F39%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v3.4.2`](../../releases/tag/v3.4.2) | **Settings Deduplication & Focus Consolidation (3.2 MB)** | Removed redundant `Review permissions` row & `Settings day -> Manage` button, unified **Focus & extra rules**, **Pause before opening**, **Growing pause**, **Pick-your-time**, and **Ask why** in **Settings → Focus**, moved **Protection check on Today** into **Protection & health**, added setup walkthrough link inside Health, **39/39** tests |
 | [`v3.4.1`](../../releases/tag/v3.4.1) | **Deep Scan Reliability & Anti-Bypass (3.2 MB)** | Fixed post-reboot `elapsedRealtime` overflow in Focus Now / Morning Lock / Debug Unlock, blocked One UI & Pixel Launcher `"Uninstall LockOut?"` confirmation dialogs, scanned split-screen/Pop-up View browser windows, enforced Settings Day across Focus/Schedules/Budget/Quarantine in `LockOutEngine`, unified group-only rules, Backup pending-queue cleanup & new-app deep links, **39/39** tests |
 | [`v3.4.0`](../../releases/tag/v3.4.0) | **Digital Wellbeing Sync, 12h/24h & Theme Studio (3.2 MB)** | Fixed `KEYGUARD_SHOWN (17)` vs `KEYGUARD_HIDDEN (18)` + multi-activity `className` tracking to match Digital Wellbeing, added `12h / 24h` clock option across all screens, built **Theme Studio** with 6 full Dark+Light presets, card border/corner styles & live preview, **36/36** tests |
 | [`v3.3.1`](../../releases/tag/v3.3.1) | **Polish, Clarity & UI Fixes (3.2 MB)** | `LockOutSwitch` contrast fix (clear ON/OFF/locked states), ring center tap opens Breakdown, real Week apps in Stats, auto-deduped Schedules, hidden empty placeholders & false Samsung Autostart alert, concise plain-English copy, **34/34** tests |

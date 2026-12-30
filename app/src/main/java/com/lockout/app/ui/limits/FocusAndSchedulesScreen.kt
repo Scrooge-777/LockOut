@@ -99,8 +99,6 @@ fun FocusAndSchedulesScreen(
     var focusDurationMin by remember { mutableIntStateOf(30) }
     var morningLockOn by remember { mutableStateOf(prefs.morningLockEnabled) }
     var totalBudgetMin by remember { mutableIntStateOf(prefs.totalDailyBudgetMinutes) }
-    var growingPauseOn by remember { mutableStateOf(prefs.growingPauseEnabled) }
-    var pickTimeOn by remember { mutableStateOf(prefs.pickYourTimeEnabled) }
     var quarantineOn by remember { mutableStateOf(prefs.newAppQuarantineEnabled) }
     var grayscaleOn by remember { mutableStateOf(prefs.grayscaleNearLimitEnabled) }
     var showGrayscaleSetup by remember { mutableStateOf(false) }
@@ -319,7 +317,7 @@ fun FocusAndSchedulesScreen(
                 }
             }
 
-            // F3 + F4 + F5 + F6: Morning Lock, Total Daily Budget, Growing Pause, Pick-your-time
+            // F3 + F4: Morning Lock & Total Daily Budget (pause modes live in Settings → Focus)
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth().v2Card(20.dp).padding(16.dp),
@@ -341,42 +339,6 @@ fun FocusAndSchedulesScreen(
                             } else {
                                 morningLockOn = prefs.morningLockEnabled
                                 scope.launch { snackbar.showSnackbar("Turning off Morning lock opens $dayName") }
-                            }
-                        }
-                    )
-                    ToggleLine(
-                        title = "Growing pause",
-                        subtitle = "Longer wait (10s–60s) on repeat opens",
-                        checked = growingPauseOn,
-                        enabled = !growingPauseOn || isSettingsDay,
-                        onCheckedChange = {
-                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
-                            val ok = eng?.updateGrowingPauseWithPolicy(it) ?: (it || isSettingsDay)
-                            if (ok) {
-                                if (eng == null) prefs.growingPauseEnabled = it
-                                growingPauseOn = it
-                                onEngineRuleChanged()
-                            } else {
-                                growingPauseOn = prefs.growingPauseEnabled
-                                scope.launch { snackbar.showSnackbar("Turning off Growing pause opens $dayName") }
-                            }
-                        }
-                    )
-                    ToggleLine(
-                        title = "Pick-your-time",
-                        subtitle = "Choose 2, 5, or 10m when opening",
-                        checked = pickTimeOn,
-                        enabled = !pickTimeOn || isSettingsDay,
-                        onCheckedChange = {
-                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
-                            val ok = eng?.updatePickYourTimeWithPolicy(it) ?: (it || isSettingsDay)
-                            if (ok) {
-                                if (eng == null) prefs.pickYourTimeEnabled = it
-                                pickTimeOn = it
-                                onEngineRuleChanged()
-                            } else {
-                                pickTimeOn = prefs.pickYourTimeEnabled
-                                scope.launch { snackbar.showSnackbar("Turning off Pick-your-time opens $dayName") }
                             }
                         }
                     )

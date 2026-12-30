@@ -84,8 +84,9 @@ fun SettingsScreen(
     bedtimeEndMinute: Int,
     pauseBeforeOpenEnabled: Boolean,
     pauseDurationSeconds: Int,
+    growingPauseEnabled: Boolean = false,
+    pickYourTimeEnabled: Boolean = false,
     askWhyEnabled: Boolean,
-    anyPauseEnabled: Boolean = pauseBeforeOpenEnabled,
     protectionCheckEnabled: Boolean,
     showAutoReduceOption: Boolean = false,
     settingsDay: DayOfWeek,
@@ -102,11 +103,11 @@ fun SettingsScreen(
     onToggle24HourClock: (Boolean) -> Unit = {},
     onUpdateBedtime: (Boolean, Int, Int) -> Unit,
     onUpdateNewOptions: (Boolean, Int, Boolean, Boolean) -> Unit,
+    onToggleGrowingPause: (Boolean) -> Boolean = { false },
+    onTogglePickYourTime: (Boolean) -> Boolean = { false },
     onToggleShowAutoReduce: (Boolean) -> Unit = {},
     onExportBackup: suspend () -> String,
     onImportBackup: suspend (String) -> Result<Unit>,
-    onOpenPermissions: () -> Unit,
-    onOpenLimits: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onOpenHealth: () -> Unit = {},
     onOpenProtection: () -> Unit = {},
@@ -220,16 +221,24 @@ fun SettingsScreen(
             // 2. Limits
             item {
                 SettingsCategoryCard(title = "Limits") {
-                    SettingActionRow(
-                        title = "Settings day: $dayName",
-                        subtitle = if (isSettingsDay) {
-                            "Unlocked today · changes apply tomorrow"
-                        } else {
-                            "Loosening opens every $dayName"
-                        },
-                        actionLabel = "Manage",
-                        onClick = onOpenLimits
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(text = "Settings day: $dayName", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = if (isSettingsDay) {
+                                "Unlocked today · changes apply tomorrow"
+                            } else {
+                                "Loosening opens every $dayName"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     RowDivider()
                     SettingSwitchRow(
                         title = "Show Auto reduce",
@@ -240,10 +249,17 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Focus
+            // 3. Focus (unified Focus & extra rules + all Pause options)
             item {
                 var pauseSec by remember(pauseDurationSeconds) { mutableIntStateOf(pauseDurationSeconds) }
                 SettingsCategoryCard(title = "Focus") {
+                    SettingActionRow(
+                        title = "Focus & extra rules",
+                        subtitle = "Focus Now, schedules, morning lock & daily budget",
+                        actionLabel = "Open",
+                        onClick = onOpenFocusRules
+                    )
+                    RowDivider()
                     SettingSwitchRow(
                         title = "Pause before opening",
                         subtitle = "Short countdown before opening limited apps",
@@ -265,7 +281,31 @@ fun SettingsScreen(
                             valueRange = 3f..60f
                         )
                     }
-                    if (anyPauseEnabled || pauseBeforeOpenEnabled || askWhyEnabled) {
+                    RowDivider()
+                    SettingSwitchRow(
+                        title = "Growing pause",
+                        subtitle = "Longer wait (10s–60s) on repeat opens",
+                        checked = growingPauseEnabled,
+                        enabled = !growingPauseEnabled || isSettingsDay,
+                        onCheckedChange = { want ->
+                            if (!onToggleGrowingPause(want)) {
+                                scope.launch { snackbarHostState.showSnackbar("Turning off Growing pause opens $dayName") }
+                            }
+                        }
+                    )
+                    RowDivider()
+                    SettingSwitchRow(
+                        title = "Pick-your-time",
+                        subtitle = "Choose 2, 5, or 10m when opening",
+                        checked = pickYourTimeEnabled,
+                        enabled = !pickYourTimeEnabled || isSettingsDay,
+                        onCheckedChange = { want ->
+                            if (!onTogglePickYourTime(want)) {
+                                scope.launch { snackbarHostState.showSnackbar("Turning off Pick-your-time opens $dayName") }
+                            }
+                        }
+                    )
+                    if (pauseBeforeOpenEnabled || growingPauseEnabled || pickYourTimeEnabled || askWhyEnabled) {
                         RowDivider()
                         SettingSwitchRow(
                             title = "Ask why",
@@ -274,13 +314,6 @@ fun SettingsScreen(
                             onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseSec, it, protectionCheckEnabled) }
                         )
                     }
-                    RowDivider()
-                    SettingSwitchRow(
-                        title = "Protection check on Today",
-                        subtitle = "Warn if a needed permission turns off",
-                        checked = protectionCheckEnabled,
-                        onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseSec, askWhyEnabled, it) }
-                    )
                 }
             }
 
@@ -343,7 +376,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Permissions & Health & Strict Protection
+            // 6. Health & Strict Protection
             item {
                 SettingsCategoryCard(title = "Protection & health") {
                     SettingActionRow(
@@ -360,18 +393,11 @@ fun SettingsScreen(
                         onClick = onOpenProtection
                     )
                     RowDivider()
-                    SettingActionRow(
-                        title = "Focus & extra rules",
-                        subtitle = "Focus Now, schedules & extra locks",
-                        actionLabel = "Open",
-                        onClick = onOpenFocusRules
-                    )
-                    RowDivider()
-                    SettingActionRow(
-                        title = "Review permissions",
-                        subtitle = "Check setup steps",
-                        actionLabel = "Open",
-                        onClick = onOpenPermissions
+                    SettingSwitchRow(
+                        title = "Protection check on Today",
+                        subtitle = "Warn if a needed permission turns off",
+                        checked = protectionCheckEnabled,
+                        onCheckedChange = { onUpdateNewOptions(pauseBeforeOpenEnabled, pauseDurationSeconds, askWhyEnabled, it) }
                     )
                 }
             }
@@ -523,13 +549,14 @@ private fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable { onCheckedChange(!checked) },
+            .clickable(enabled = enabled) { onCheckedChange(!checked) },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -541,7 +568,7 @@ private fun SettingSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        LockOutSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        LockOutSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 

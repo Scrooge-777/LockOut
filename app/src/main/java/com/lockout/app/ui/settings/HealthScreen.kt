@@ -234,6 +234,14 @@ fun HealthScreen(
                     )
                 }
             }
+            item {
+                TextButton(
+                    onClick = onOpenOnboarding,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text("Open setup walkthrough")
+                }
+            }
         }
     }
 }

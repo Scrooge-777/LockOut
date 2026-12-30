@@ -171,6 +171,8 @@ class MainActivity : ComponentActivity() {
                 var bedtimeEnd by remember { mutableIntStateOf(app.prefs.bedtimeEndMinute) }
                 var pauseBeforeOpen by remember { mutableStateOf(app.prefs.pauseBeforeOpenEnabled) }
                 var pauseDurationSec by remember { mutableIntStateOf(app.prefs.pauseDurationSeconds) }
+                var growingPause by remember { mutableStateOf(app.prefs.growingPauseEnabled) }
+                var pickYourTime by remember { mutableStateOf(app.prefs.pickYourTimeEnabled) }
                 var askWhy by remember { mutableStateOf(app.prefs.askWhyEnabled) }
                 var protectionCheck by remember { mutableStateOf(app.prefs.protectionCheckEnabled) }
                 var showAutoReduceOption by remember { mutableStateOf(app.prefs.showAutoReduceOption) }
@@ -518,8 +520,9 @@ class MainActivity : ComponentActivity() {
                         bedtimeEndMinute = bedtimeEnd,
                         pauseBeforeOpenEnabled = pauseBeforeOpen,
                         pauseDurationSeconds = pauseDurationSec,
+                        growingPauseEnabled = growingPause,
+                        pickYourTimeEnabled = pickYourTime,
                         askWhyEnabled = askWhy,
-                        anyPauseEnabled = pauseBeforeOpen || app.prefs.growingPauseEnabled || app.prefs.pickYourTimeEnabled,
                         protectionCheckEnabled = protectionCheck,
                         showAutoReduceOption = showAutoReduceOption,
                         settingsDay = settingsDay,
@@ -578,6 +581,22 @@ class MainActivity : ComponentActivity() {
                             app.prefs.askWhyEnabled = aWhy
                             app.prefs.protectionCheckEnabled = prot
                         },
+                        onToggleGrowingPause = { want ->
+                            app.engine.updateGrowingPauseWithPolicy(want).also { ok ->
+                                if (ok) {
+                                    growingPause = want
+                                    scope.launch { app.engine.refreshFastLockCache() }
+                                }
+                            }
+                        },
+                        onTogglePickYourTime = { want ->
+                            app.engine.updatePickYourTimeWithPolicy(want).also { ok ->
+                                if (ok) {
+                                    pickYourTime = want
+                                    scope.launch { app.engine.refreshFastLockCache() }
+                                }
+                            }
+                        },
                         onToggleShowAutoReduce = { enabled ->
                             showAutoReduceOption = enabled
                             app.prefs.showAutoReduceOption = enabled
@@ -599,6 +618,8 @@ class MainActivity : ComponentActivity() {
                                     bedtimeEnd = app.prefs.bedtimeEndMinute
                                     pauseBeforeOpen = app.prefs.pauseBeforeOpenEnabled
                                     pauseDurationSec = app.prefs.pauseDurationSeconds
+                                    growingPause = app.prefs.growingPauseEnabled
+                                    pickYourTime = app.prefs.pickYourTimeEnabled
                                     askWhy = app.prefs.askWhyEnabled
                                     protectionCheck = app.prefs.protectionCheckEnabled
                                     showAutoReduceOption = app.prefs.showAutoReduceOption
@@ -606,14 +627,6 @@ class MainActivity : ComponentActivity() {
                                     refreshAll()
                                 }
                             }
-                        },
-                        onOpenPermissions = {
-                            showSettings = false
-                            showOnboarding = true
-                        },
-                        onOpenLimits = {
-                            showSettings = false
-                            selectedTab = 1
                         },
                         onOpenHelp = { showHelp = true },
                         onOpenHealth = { showHealth = true },

@@ -2,6 +2,16 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.4.2] — 2026-12-30 (Settings Deduplication & Focus Consolidation · 3.2 MB)
+### Changed / Cleaned Up
+- **Unified Settings & Removed Duplicate Options (`SettingsScreen.kt`, `FocusAndSchedulesScreen.kt`, `HealthScreen.kt`, `MainActivity.kt`):**
+  - Removed the redundant **Review permissions** row from **Protection & health** (kept `Open setup walkthrough` inside **Protection health**).
+  - Made **Settings day** read-only in **Settings → Limits** (removed the redundant **Manage** button that jumped back to the Limits tab).
+  - Consolidated **Focus & extra rules**, **Pause before opening**, **Growing pause**, **Pick-your-time**, and **Ask why** into **Settings → Focus** (preserving Settings Day locking in `LockOutEngine`), removed those 2 split pause toggles from `FocusAndSchedulesScreen`, and moved **Protection check on Today** into **Protection & health**.
+- **Verified:** **39/39** unit tests passing (`0` skipped, `0` failed, `0` errors), `lintDebug` (0 errors) & `lintVitalRelease` clean, zero `INTERNET` permission, live-tested on Samsung One UI (`displayId: 7`).
+
+---
+
 ## [v3.4.1] — 2026-12-30 (Deep Scan Reliability & Anti-Bypass Hardening · 3.2 MB)
 ### Fixed / Hardened
 - **Reboot Timer & Monotonic Accuracy (`BlockingFeaturesMath.kt`, `BootAndPackageReceiver.kt`, `LockOutEngine.kt`, `ScreenStateReceiver.kt`, `MonitorForegroundService.kt`, `LockOutAccessibilityService.kt`):**
