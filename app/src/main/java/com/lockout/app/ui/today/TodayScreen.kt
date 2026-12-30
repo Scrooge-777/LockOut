@@ -80,6 +80,8 @@ fun TodayScreen(
     protectionCheckEnabled: Boolean,
     debugUnlocked: Boolean = false,
     debugUnlockRemainingMillis: Long = 0L,
+    focusRemainingMillis: Long = 0L,
+    focusLabel: String = "",
     usageCapturedElapsedMs: Long = 0L,
     nowElapsedMs: Long = 0L,
     nowEpochMs: Long = System.currentTimeMillis(),
@@ -197,6 +199,34 @@ fun TodayScreen(
                             color = ElectricAmber
                         )
                         TextButton(onClick = onResumeFromDebug) { Text("Stop") }
+                    }
+                }
+            }
+
+            if (focusRemainingMillis > 0L) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .v2Card(18.dp)
+                            .clickable(onClick = onOpenFocusRules)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = focusLabel.ifBlank { "Focus Now active" },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Selected groups locked · ${LiveTimerMath.formatHms(focusRemainingMillis)} left",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = onOpenFocusRules) { Text("View") }
                     }
                 }
             }

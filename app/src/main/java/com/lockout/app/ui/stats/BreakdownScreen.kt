@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,14 +70,13 @@ import com.lockout.app.data.db.LockOutDatabase
 import com.lockout.app.data.prefs.AppPrefs
 import com.lockout.app.domain.BreakdownMath
 import com.lockout.app.domain.HeatmapCell
+import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
 import com.lockout.app.ui.theme.ElectricAmber
-import com.lockout.app.ui.theme.ElectricCyan
-import com.lockout.app.ui.theme.ElectricLime
-import com.lockout.app.ui.theme.ElectricViolet
+import com.lockout.app.ui.theme.LocalUse24HourClock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -99,6 +101,11 @@ fun BreakdownScreen(
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
+    val use24h = LocalUse24HourClock.current
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
     var weekOffset by remember { mutableIntStateOf(0) } // 0 = current 7d, 1 = prev, 2, 3
     var selectedDayInWeek by remember { mutableStateOf<Long?>(null) }
     var selectedHeatCell by remember { mutableStateOf<HeatmapCell?>(null) }
@@ -230,8 +237,8 @@ fun BreakdownScreen(
                                 val selected = selectedDayInWeek == day
                                 drawRoundRect(
                                     brush = if (ms > 0L) Brush.verticalGradient(
-                                        listOf(if (selected) ElectricCyan else ElectricLime, ElectricViolet)
-                                    ) else Brush.verticalGradient(listOf(Color(0xFF1C1F33), Color(0xFF1C1F33))),
+                                        listOf(if (selected) tertiary else accent, secondary)
+                                    ) else Brush.verticalGradient(listOf(trackColor, trackColor)),
                                     topLeft = Offset(x, size.height - h),
                                     size = Size(barW, h),
                                     cornerRadius = CornerRadius(10f, 10f)
@@ -244,7 +251,7 @@ fun BreakdownScreen(
                                 Text(
                                     text = lbl,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (selectedDayInWeek == day) ElectricLime else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (selectedDayInWeek == day) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -256,7 +263,7 @@ fun BreakdownScreen(
                         } else {
                             "Week · ${formatQuietDuration(weekDailyRows.sumOf { it.foregroundMillis })} · Tap a day"
                         }
-                        Text(readoutLabel, style = MaterialTheme.typography.labelMedium, color = ElectricLime)
+                        Text(readoutLabel, style = MaterialTheme.typography.labelMedium, color = accent)
                     }
                 }
             }
@@ -288,12 +295,12 @@ fun BreakdownScreen(
                     Text("Daily screen time goal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val goalMs = goalMinutes * 60_000L
                     val ratio = if (goalMs > 0L) (todayTotalMillis.toFloat() / goalMs.toFloat()).coerceIn(0f, 1f) else 0f
-                    Box(modifier = Modifier.size(width = 200.dp, height = 108.dp), contentAlignment = Alignment.BottomCenter) {
-                        Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                    Box(modifier = Modifier.size(width = 232.dp, height = 122.dp), contentAlignment = Alignment.BottomCenter) {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                             val strokePx = 14.dp.toPx()
                             val arcSize = Size(size.width, size.height * 2f)
                             drawArc(
-                                color = Color(0xFF1C1F33),
+                                color = trackColor,
                                 startAngle = 180f,
                                 sweepAngle = 180f,
                                 useCenter = false,
@@ -303,7 +310,7 @@ fun BreakdownScreen(
                             )
                             if (goalMinutes > 0 && ratio > 0f) {
                                 drawArc(
-                                    color = if (todayTotalMillis > goalMs) ElectricAmber else ElectricLime,
+                                    color = if (todayTotalMillis > goalMs) ElectricAmber else accent,
                                     startAngle = 180f,
                                     sweepAngle = 180f * ratio,
                                     useCenter = false,
@@ -316,7 +323,10 @@ fun BreakdownScreen(
                         Text(
                             text = if (goalMinutes <= 0) "No goal set" else "${formatQuietDuration(todayTotalMillis)} / ${formatQuietDuration(goalMs)}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 2.dp)
                         )
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,11 +347,11 @@ fun BreakdownScreen(
             // D3: 7x24 Hourly Heatmap
             item {
                 val bucketColors = listOf(
-                    Color(0xFF1C1F33),
-                    Color(0xFF33405E),
-                    Color(0xFF4F66E8),
-                    Color(0xFF3DD6F5),
-                    ElectricLime
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    secondary.copy(alpha = 0.45f),
+                    secondary,
+                    tertiary,
+                    accent
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth().v2Card(22.dp).padding(16.dp),
@@ -374,9 +384,26 @@ fun BreakdownScreen(
                                 }
                             }
                         }
-                        Row(modifier = Modifier.fillMaxWidth().padding(start = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            listOf("0", "6", "12", "18", "24h").forEach {
-                                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(start = 18.dp).height(18.dp)) {
+                            val density = LocalDensity.current
+                            val totalPx = with(density) { maxWidth.toPx() }
+                            val gapPx = with(density) { 2.dp.toPx() }
+                            val cellPx = ((totalPx - gapPx * 23f) / 24f).coerceAtLeast(1f)
+                            val halfLblPx = with(density) { 14.dp.toPx() }
+                            listOf(0, 6, 12, 18, 23).forEach { hr ->
+                                val cx = hr * (cellPx + gapPx) + cellPx / 2f
+                                val leftPx = (cx - halfLblPx).coerceIn(0f, (totalPx - halfLblPx * 2f).coerceAtLeast(0f))
+                                Text(
+                                    text = LiveTimerMath.formatHourAxis(hr, use24h, withUnit = true),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .width(28.dp)
+                                        .offset(x = with(density) { leftPx.toDp() })
+                                )
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,9 +417,9 @@ fun BreakdownScreen(
                         selectedHeatCell?.let { cell ->
                             val dName = LocalDate.ofEpochDay(cell.epochDay).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
                             Text(
-                                text = "$dName ${String.format("%02d:00", cell.hour)} · ${formatQuietDuration(cell.millis)}",
+                                text = "$dName ${LiveTimerMath.formatHourPoint(cell.hour, use24h)} · ${formatQuietDuration(cell.millis)}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ElectricLime
+                                color = accent
                             )
                         }
                     }
@@ -435,7 +462,7 @@ fun BreakdownScreen(
                         Text(
                             text = "Biggest shift vs 3-week avg: ${categoryDelta.categoryName} ($sign${formatQuietDuration(kotlin.math.abs(categoryDelta.deltaMillis))})",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (categoryDelta.deltaMillis > 0) ElectricAmber else ElectricLime
+                            color = if (categoryDelta.deltaMillis > 0) ElectricAmber else accent
                         )
                     }
                 }
@@ -457,7 +484,7 @@ fun BreakdownScreen(
                                 val y = size.height - ((ms.toFloat() / maxT) * size.height * 0.85f) - 6.dp.toPx()
                                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
                             }
-                            drawPath(path, color = ElectricLime, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                            drawPath(path, color = accent, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
                         }
                     }
                 }
@@ -473,7 +500,7 @@ fun BreakdownScreen(
                     ) {
                         Text("Heaviest hour", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = String.format("%02d:00–%02d:00 · %s recorded this week.", hr, (hr + 1) % 24, formatQuietDuration(ms)),
+                            text = "${LiveTimerMath.formatHourWindow(hr, use24h)} · ${formatQuietDuration(ms)} recorded this week.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -482,7 +509,7 @@ fun BreakdownScreen(
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("Create schedule for ${String.format("%02d:00", hr)}")
+                            Text("Create schedule for ${LiveTimerMath.formatHourPoint(hr, use24h)}")
                         }
                     }
                 }
@@ -539,6 +566,11 @@ private fun SelectedDayDetailCard(
 ) {
     var selectedHour by remember(day) { mutableStateOf<Int?>(null) }
     var showAllApps by remember(day) { mutableStateOf(false) }
+    val use24h = LocalUse24HourClock.current
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
     val dayRows = remember(allDaily, day) {
         allDaily.filter { it.epochDay == day }.sortedByDescending { it.foregroundMillis }
@@ -589,11 +621,11 @@ private fun SelectedDayDetailCard(
                     text = formatQuietDuration(dayTotalMs),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = ElectricLime
+                    color = accent
                 )
             }
             TextButton(onClick = onClearSelection) {
-                Text("All week", color = ElectricCyan)
+                Text("All week", color = tertiary)
             }
         }
 
@@ -632,12 +664,12 @@ private fun SelectedDayDetailCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 val readout = selectedHour?.let { hr ->
-                    String.format(Locale.getDefault(), "%02d:00–%02d:59 · %s", hr, hr, formatQuietDuration(hourlyBuckets[hr]))
+                    "${LiveTimerMath.formatHourSlot(hr, use24h)} · ${formatQuietDuration(hourlyBuckets[hr])}"
                 } ?: "Tap a bar"
                 Text(
                     text = readout,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selectedHour != null) ElectricLime else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (selectedHour != null) accent else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -672,15 +704,15 @@ private fun SelectedDayDetailCard(
                         val dim = selectedHour != null && !isSel
                         val topColor = when {
                             ms <= 0L -> trackColor.copy(alpha = 0.5f)
-                            isSel -> ElectricLime
-                            dim -> ElectricCyan.copy(alpha = 0.35f)
-                            else -> ElectricCyan
+                            isSel -> accent
+                            dim -> tertiary.copy(alpha = 0.35f)
+                            else -> tertiary
                         }
                         val botColor = when {
                             ms <= 0L -> trackColor.copy(alpha = 0.5f)
-                            isSel -> ElectricLime
-                            dim -> ElectricViolet.copy(alpha = 0.35f)
-                            else -> ElectricViolet
+                            isSel -> accent
+                            dim -> secondary.copy(alpha = 0.35f)
+                            else -> secondary
                         }
                         drawRoundRect(
                             brush = Brush.verticalGradient(listOf(topColor, botColor)),
@@ -694,9 +726,9 @@ private fun SelectedDayDetailCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    listOf("0h", "6h", "12h", "18h", "23h").forEach { lbl ->
+                    listOf(0, 6, 12, 18, 23).forEach { hr ->
                         Text(
-                            text = lbl,
+                            text = LiveTimerMath.formatHourAxis(hr, use24h, withUnit = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -793,7 +825,7 @@ private fun SelectedDayDetailCard(
                                     text = formatQuietDuration(row.foregroundMillis),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = ElectricLime
+                                    color = accent
                                 )
                             }
                             Row(
@@ -813,7 +845,7 @@ private fun SelectedDayDetailCard(
                                             .fillMaxWidth(frac)
                                             .height(6.dp)
                                             .clip(RoundedCornerShape(3.dp))
-                                            .background(Brush.horizontalGradient(listOf(ElectricLime, ElectricViolet)))
+                                            .background(Brush.horizontalGradient(listOf(accent, secondary)))
                                     )
                                 }
                                 Text(
@@ -832,7 +864,7 @@ private fun SelectedDayDetailCard(
                     ) {
                         Text(
                             text = if (showAllApps) "Show top 8 apps" else "Show all ${dayRows.size} apps",
-                            color = ElectricCyan
+                            color = tertiary
                         )
                     }
                 }

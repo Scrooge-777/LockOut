@@ -110,17 +110,26 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(app.prefs.themeMode) }
             var useMaterialYou by remember { mutableStateOf(app.prefs.useMaterialYou) }
             var accentColorArgb by remember { mutableStateOf(app.prefs.accentColorArgb) }
+            var themePreset by remember { mutableStateOf(app.prefs.themePreset) }
+            var cardBorderStyle by remember { mutableStateOf(app.prefs.cardBorderStyle) }
+            var cardCornerStyle by remember { mutableStateOf(app.prefs.cardCornerStyle) }
+            var use24HourClock by remember { mutableStateOf(app.prefs.use24HourClock) }
 
             LockOutTheme(
                 themeMode = themeMode,
                 dynamicColor = useMaterialYou,
-                accentColorArgb = accentColorArgb
+                accentColorArgb = accentColorArgb,
+                themePreset = themePreset,
+                cardBorderStyle = cardBorderStyle,
+                cardCornerStyle = cardCornerStyle,
+                use24HourClock = use24HourClock
             ) {
                 val scope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 var showOnboarding by remember { mutableStateOf(!app.prefs.onboardingCompleted) }
                 var showSettings by remember { mutableStateOf(false) }
+                var showTheme by remember { mutableStateOf(false) }
                 var showHelp by remember { mutableStateOf(false) }
                 var showHealth by remember { mutableStateOf(false) }
                 var showProtection by remember { mutableStateOf(false) }
@@ -175,9 +184,9 @@ class MainActivity : ComponentActivity() {
                 val quarantinedApps by app.database.quarantinedAppDao().observeActive().collectAsState(initial = emptyList())
                 val replacementTasks by app.database.replacementTaskDao().observeAll().collectAsState(initial = emptyList())
 
-                // Phone Back closes dialog -> sheet -> inner screen -> Settings -> Today -> exit
+                // Phone Back closes sheet -> edit-all -> sub-screens -> Settings -> review-onboarding -> Today -> exit
                 BackHandler(
-                    enabled = inspectedApp != null || editAllApps != null || showBreakdown || showFocusRules || showProtection || showHealth || showHelp || showSettings || (!showOnboarding && selectedTab != 0)
+                    enabled = inspectedApp != null || editAllApps != null || showBreakdown || showFocusRules || showProtection || showHealth || showHelp || showTheme || showSettings || (showOnboarding && app.prefs.onboardingCompleted) || (!showOnboarding && selectedTab != 0)
                 ) {
                     when {
                         inspectedApp != null -> inspectedApp = null
@@ -190,7 +199,9 @@ class MainActivity : ComponentActivity() {
                         showProtection -> showProtection = false
                         showHealth -> showHealth = false
                         showHelp -> showHelp = false
+                        showTheme -> showTheme = false
                         showSettings -> showSettings = false
+                        showOnboarding && app.prefs.onboardingCompleted -> showOnboarding = false
                         selectedTab != 0 -> selectedTab = 0
                     }
                 }
@@ -256,9 +267,13 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     app.database.appRuleDao().upsert(previous)
                                 }
+                                app.engine.invalidateRuleCaches()
+                                app.engine.refreshFastLockCache()
+                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                             }
                         }
                         RuleChangeDecision.QUEUE_FOR_TOMORROW -> {
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                             // No Undo for loosening
                             snackbarHostState.showSnackbar("Looser limit queued for tomorrow")
                         }
@@ -324,6 +339,7 @@ class MainActivity : ComponentActivity() {
                         usageByPkg = usageSummary?.apps.orEmpty().associate { it.packageName to it.foregroundMillis },
                         settingsDay = settingsDay,
                         isSettingsDay = isSettingsDay,
+                        snackbarHostState = snackbarHostState,
                         onStepLimit = { item, nextMin ->
                             val cur = app.database.appRuleDao().getByPackage(item.packageName)
                             saveRuleWithUndo(
@@ -365,6 +381,7 @@ class MainActivity : ComponentActivity() {
                         hasWriteSecureSettings = com.lockout.app.domain.GrayscaleController.hasPermission(this),
                         onOpenOnboarding = {
                             showHealth = false
+                            showSettings = false
                             showOnboarding = true
                         },
                         onBack = { showHealth = false }
@@ -388,16 +405,40 @@ class MainActivity : ComponentActivity() {
                         nowElapsedMs = nowElapsedMs,
                         nowEpochMs = nowEpochMs,
                         prefillWeakestHour = prefillWeakestHour,
-                        onAddSchedule = { sched -> app.database.scheduleDao().upsert(sched) },
-                        onToggleSchedule = { sched, en -> app.database.scheduleDao().upsert(sched.copy(isEnabled = en)) },
-                        onDeleteSchedule = { sched -> app.database.scheduleDao().deleteById(sched.scheduleId) },
-                        onReleaseQuarantined = { pkg -> app.database.quarantinedAppDao().release(pkg) },
+                        onAddSchedule = { sched ->
+                            app.database.scheduleDao().upsert(sched)
+                            app.engine.invalidateRuleCaches()
+                            scope.launch { app.engine.refreshFastLockCache() }
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                        },
+                        onToggleSchedule = { sched, en ->
+                            app.database.scheduleDao().upsert(sched.copy(isEnabled = en))
+                            app.engine.invalidateRuleCaches()
+                            scope.launch { app.engine.refreshFastLockCache() }
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                        },
+                        onDeleteSchedule = { sched ->
+                            app.database.scheduleDao().deleteById(sched.scheduleId)
+                            app.engine.invalidateRuleCaches()
+                            scope.launch { app.engine.refreshFastLockCache() }
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                        },
+                        onReleaseQuarantined = { pkg ->
+                            app.database.quarantinedAppDao().release(pkg)
+                            app.engine.invalidateRuleCaches()
+                            scope.launch { app.engine.refreshFastLockCache() }
+                        },
                         onAddTask = { title ->
                             app.database.replacementTaskDao().upsert(
                                 com.lockout.app.data.db.ReplacementTaskEntity(title = title)
                             )
                         },
                         onDeleteTask = { id -> app.database.replacementTaskDao().deleteById(id) },
+                        onEngineRuleChanged = {
+                            app.engine.invalidateRuleCaches()
+                            scope.launch { app.engine.refreshFastLockCache() }
+                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                        },
                         onBack = {
                             showFocusRules = false
                             prefillWeakestHour = null
@@ -419,10 +460,35 @@ class MainActivity : ComponentActivity() {
                         onBack = { showBreakdown = false }
                     )
 
-                    showSettings -> SettingsScreen(
+                    showTheme -> com.lockout.app.ui.settings.ThemeScreen(
                         themeMode = themeMode,
                         useMaterialYou = useMaterialYou,
                         accentColorArgb = accentColorArgb,
+                        themePreset = themePreset,
+                        cardBorderStyle = cardBorderStyle,
+                        cardCornerStyle = cardCornerStyle,
+                        onUpdateTheme = { mode, dyn, accent, preset, border, corners ->
+                            themeMode = mode
+                            useMaterialYou = dyn
+                            accentColorArgb = accent
+                            themePreset = preset
+                            cardBorderStyle = border
+                            cardCornerStyle = corners
+                            app.prefs.themeMode = mode
+                            app.prefs.useMaterialYou = dyn
+                            app.prefs.accentColorArgb = accent
+                            app.prefs.themePreset = preset
+                            app.prefs.cardBorderStyle = border
+                            app.prefs.cardCornerStyle = corners
+                        },
+                        onBack = { showTheme = false }
+                    )
+
+                    showSettings -> SettingsScreen(
+                        themeMode = themeMode,
+                        useMaterialYou = useMaterialYou,
+                        themePreset = themePreset,
+                        use24HourClock = use24HourClock,
                         bedtimeEnabled = bedtimeEnabled,
                         bedtimeStartMinute = bedtimeStart,
                         bedtimeEndMinute = bedtimeEnd,
@@ -465,13 +531,10 @@ class MainActivity : ComponentActivity() {
                                 refreshAll()
                             }
                         },
-                        onUpdateTheme = { mode, dyn, accent ->
-                            themeMode = mode
-                            useMaterialYou = dyn
-                            accentColorArgb = accent
-                            app.prefs.themeMode = mode
-                            app.prefs.useMaterialYou = dyn
-                            app.prefs.accentColorArgb = accent
+                        onOpenTheme = { showTheme = true },
+                        onToggle24HourClock = { is24 ->
+                            use24HourClock = is24
+                            app.prefs.use24HourClock = is24
                         },
                         onUpdateBedtime = { en, s, e ->
                             bedtimeEnabled = en
@@ -496,7 +559,30 @@ class MainActivity : ComponentActivity() {
                             app.prefs.showAutoReduceOption = enabled
                         },
                         onExportBackup = { BackupManager.exportJson(app.database, app.prefs) },
-                        onImportBackup = { json -> BackupManager.importJson(json, app.database, app.prefs) },
+                        onImportBackup = { json ->
+                            BackupManager.importJson(json, app.database, app.prefs).also { res ->
+                                if (res.isSuccess) {
+                                    themeMode = app.prefs.themeMode
+                                    useMaterialYou = app.prefs.useMaterialYou
+                                    accentColorArgb = app.prefs.accentColorArgb
+                                    themePreset = app.prefs.themePreset
+                                    cardBorderStyle = app.prefs.cardBorderStyle
+                                    cardCornerStyle = app.prefs.cardCornerStyle
+                                    use24HourClock = app.prefs.use24HourClock
+                                    settingsDay = app.prefs.settingsDayOfWeek
+                                    bedtimeEnabled = app.prefs.bedtimeEnabled
+                                    bedtimeStart = app.prefs.bedtimeStartMinute
+                                    bedtimeEnd = app.prefs.bedtimeEndMinute
+                                    pauseBeforeOpen = app.prefs.pauseBeforeOpenEnabled
+                                    pauseDurationSec = app.prefs.pauseDurationSeconds
+                                    askWhy = app.prefs.askWhyEnabled
+                                    protectionCheck = app.prefs.protectionCheckEnabled
+                                    showAutoReduceOption = app.prefs.showAutoReduceOption
+                                    app.engine.invalidateRuleCaches()
+                                    refreshAll()
+                                }
+                            }
+                        },
                         onOpenPermissions = {
                             showSettings = false
                             showOnboarding = true
@@ -586,6 +672,13 @@ class MainActivity : ComponentActivity() {
                                     protectionCheckEnabled = protectionCheck,
                                     debugUnlocked = debugUnlocked,
                                     debugUnlockRemainingMillis = debugUnlockRemainingMs,
+                                    focusRemainingMillis = com.lockout.app.domain.BlockingFeaturesMath.focusRemainingMillis(
+                                        app.prefs.focusActiveUntilElapsedMs,
+                                        app.prefs.focusActiveUntilWallMs,
+                                        nowElapsedMs,
+                                        nowEpochMs
+                                    ),
+                                    focusLabel = app.prefs.focusLabel,
                                     usageCapturedElapsedMs = usageCapturedElapsedMs,
                                     nowElapsedMs = nowElapsedMs,
                                     nowEpochMs = nowEpochMs,
@@ -628,31 +721,54 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenEditAll = { appsList -> editAllApps = appsList },
                                     onBulkSetLimit = { targets, mins ->
+                                        var applied = 0
+                                        var queued = 0
+                                        var blocked = 0
                                         targets.forEach { t ->
                                             val cur = app.database.appRuleDao().getByPackage(t.packageName)
-                                            app.engine.saveRuleWithPolicy(
-                                                (cur ?: AppRuleEntity(t.packageName, t.label)).copy(
-                                                    dailyLimitMinutes = mins,
-                                                    isEnabled = true
+                                            when (
+                                                app.engine.saveRuleWithPolicy(
+                                                    (cur ?: AppRuleEntity(t.packageName, t.label)).copy(
+                                                        dailyLimitMinutes = mins,
+                                                        isEnabled = true
+                                                    )
                                                 )
-                                            )
+                                            ) {
+                                                RuleChangeDecision.APPLY_NOW -> applied++
+                                                RuleChangeDecision.QUEUE_FOR_TOMORROW -> queued++
+                                                RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY -> blocked++
+                                            }
                                         }
-                                        snackbarHostState.showSnackbar("Limit set for ${targets.size} apps")
+                                        app.engine.refreshFastLockCache()
+                                        com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                                        val msg = buildList {
+                                            if (applied > 0) add("Updated $applied")
+                                            if (queued > 0) add("$queued queued for tomorrow")
+                                            if (blocked > 0) add("$blocked opens $settingsDayName")
+                                        }.joinToString(" · ").ifBlank { "No changes applied" }
+                                        snackbarHostState.showSnackbar(msg)
                                     },
                                     onSaveGroup = { grp, pkgs ->
                                         when (app.engine.saveGroupWithPolicy(grp, pkgs)) {
-                                            RuleChangeDecision.APPLY_NOW ->
+                                            RuleChangeDecision.APPLY_NOW -> {
+                                                app.engine.refreshFastLockCache()
+                                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                                                 snackbarHostState.showSnackbar("Group \"${grp.name}\" saved")
-                                            RuleChangeDecision.QUEUE_FOR_TOMORROW ->
+                                            }
+                                            RuleChangeDecision.QUEUE_FOR_TOMORROW -> {
+                                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                                                 snackbarHostState.showSnackbar("Higher group limit queued for tomorrow")
+                                            }
                                             RuleChangeDecision.BLOCKED_NOT_SETTINGS_DAY ->
-                                                snackbarHostState.showSnackbar("Raising group limit is only allowed on Settings day")
+                                                snackbarHostState.showSnackbar("Raising or altering group is only allowed on Settings day")
                                         }
                                     },
                                     onDeleteGroup = { grp ->
                                         when (app.engine.deleteGroupWithPolicy(grp)) {
-                                            RuleChangeDecision.QUEUE_FOR_TOMORROW ->
+                                            RuleChangeDecision.QUEUE_FOR_TOMORROW -> {
+                                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                                                 snackbarHostState.showSnackbar("Group \"${grp.name}\" queued to delete tomorrow")
+                                            }
                                             else ->
                                                 snackbarHostState.showSnackbar("Deleting groups is only allowed on Settings day")
                                         }

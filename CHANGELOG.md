@@ -2,6 +2,24 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.4.0] — 2026-12-29 (True Digital Wellbeing Sync, 12h/24h Clock & Theme Studio · 3.2 MB)
+### Fixed / Added
+- **Root-Cause OS Screen-Time Sync Fix (`UsageTracker.kt`, `UsageEventReplayer.kt`):**
+  - Fixed Android `UsageEvents.Event` constant mapping (`KEYGUARD_SHOWN = 17` vs `KEYGUARD_HIDDEN = 18`): unlocks no longer closed active app sessions, and past-day `Unlocks` now sync accurately.
+  - Added per-activity `className` session tracking so delayed `ACTIVITY_STOPPED` from a background activity (e.g., home screen → player screen inside video/coding apps) never wipes out active multi-hour sessions.
+  - Widened pre-midnight lookback to `12h`, unified `getYesterdaySameTimeOfDayMillis()` onto `UsageEventReplayer`, and bumped `usageReplaySchemaVersion = 2` to auto-repair the past 7 days once on upgrade.
+- **12-hour & 24-hour Time Format (`AppPrefs.kt`, `LiveTimerMath.kt`, `SettingsScreen.kt`):**
+  - Added a `12h / 24h` toggle under **Settings → Appearance** that updates Bedtime buttons & time pickers, hourly chart axes & tap readouts, Schedules, Lock Screen unlock times, and Health logs.
+- **Theme Studio (`ThemeScreen.kt`, `Theme.kt`, `QuietComponents.kt`, `TodayUsageRing.kt`, `LockScreenActivity.kt`, `PauseOpenActivity.kt`):**
+  - Dedicated **Settings → Appearance → Theme** screen with live preview, `System / Light / Dark` mode, **6 full Dark + Light theme presets** (**Electric Lime**, **Neon Violet**, **Solar Ember**, **Ocean Cyan**, **Rose Pulse**, **Pure OLED**), card border style (**Hairline**, **Flat**, **Accent glow**), corner radius (**Compact**, **Standard**, **Soft**), `Material You`, and custom accent swatches — styling rings, charts, cards, and lock screens together.
+- **Deep-Check & Live UI Fixes:**
+  - Fixed theme badge/button contrast across all 6 Dark + Light presets and custom accent swatches, plus forced readable light typography & chip styling on `PauseOpenActivity`, `LockScreenActivity`, and Onboarding's granted `"Continue"` button.
+  - Fixed Back-stack leak from `Health → Review permissions`, added an active `Undo` Snackbar bar and row clicks to `Edit all limits`, synced Backup restore directly into live Compose state & engine caches, fixed `"Offm"` in Pending Changes, aligned `7×24` heatmap axis labels, matched group remaining time in `AppDetailAndLimitSheet`, added active `Focus Now` card to `TodayScreen`, and synced `InstantLockOverlay`, `CountdownOverlayController`, and Home Widget header/status colors with `ThemePreset`.
+  - Live-tested on Samsung One UI (`AndroidRuntime:E` 0 crashes): spotted & fixed `StatsScreen` top-bar `Day | Week` pill stretching over the `"Stats"` title and `"1 opens"` pluralization.
+- **Verified:** **36/36** unit tests passing (`0` skipped, `0` failed, `0` errors), `lintDebug` (0 errors) & `lintVitalRelease` clean, zero `INTERNET` permission.
+
+---
+
 ## [v3.3.1] — 2026-12-29 (Polish, Clarity & Live Bug Fixes · 3.2 MB)
 ### Fixed / Improved
 - **Switch & disabled button visibility (`QuietComponents.kt`, `Theme.kt`, `SettingsScreen.kt`):** Added `LockOutSwitch` + raised dark-mode `outline` contrast (`#5A618A`) so OFF switches and locked-ON disabled switches (`42%` lime track + solid thumb) are unmistakable instead of turning pitch black.

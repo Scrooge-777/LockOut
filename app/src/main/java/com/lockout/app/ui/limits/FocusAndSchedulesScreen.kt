@@ -86,12 +86,14 @@ fun FocusAndSchedulesScreen(
     onReleaseQuarantined: suspend (String) -> Unit,
     onAddTask: suspend (String) -> Unit,
     onDeleteTask: suspend (Long) -> Unit,
+    onEngineRuleChanged: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val dayName = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    val use24h = com.lockout.app.ui.theme.LocalUse24HourClock.current
 
     var selectedGroupIds by remember(groups) { mutableStateOf(groups.map { it.groupId }.toSet()) }
     var focusDurationMin by remember { mutableIntStateOf(30) }
@@ -137,6 +139,17 @@ fun FocusAndSchedulesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (!isSettingsDay) {
+                item {
+                    Text(
+                        text = "Tightening locks works today · turning off active rules opens $dayName.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+
             // F1: Focus Now (no cancel once started)
             item {
                 Column(
@@ -148,7 +161,7 @@ fun FocusAndSchedulesScreen(
                         Text(
                             text = "Active · ${LiveTimerMath.formatHms(focusRemMs)} left",
                             style = MaterialTheme.typography.titleLarge,
-                            color = ElectricLime,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -199,6 +212,7 @@ fun FocusAndSchedulesScreen(
                                 prefs.focusActiveUntilElapsedMs = SystemClock.elapsedRealtime() + durMs
                                 prefs.focusActiveUntilWallMs = nowEpochMs + durMs
                                 prefs.focusLabel = "Focus Now (${focusDurationMin}m)"
+                                onEngineRuleChanged()
                                 scope.launch { snackbar.showSnackbar("Focus Now started for ${focusDurationMin}m") }
                             },
                             enabled = selectedGroupIds.isNotEmpty(),
@@ -224,20 +238,20 @@ fun FocusAndSchedulesScreen(
                                 scope.launch {
                                     onAddSchedule(
                                         ScheduleEntity(
-                                            name = "Guard ${String.format("%02d:00", prefillWeakestHour)}",
+                                            name = "Guard ${LiveTimerMath.formatHourPoint(prefillWeakestHour, use24h)}",
                                             daysMask = 0b1111111,
                                             startMinute = prefillWeakestHour * 60,
                                             endMinute = ((prefillWeakestHour + 1) % 24) * 60,
                                             groupIdsCsv = groups.joinToString(",") { it.groupId.toString() }
                                         )
                                     )
-                                    snackbar.showSnackbar("Schedule added for weakest hour")
+                                    snackbar.showSnackbar("Schedule added for heaviest hour")
                                 }
                             },
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("Block weakest hour (${String.format("%02d:00–%02d:00", prefillWeakestHour, (prefillWeakestHour + 1) % 24)})")
+                            Text("Block heaviest hour (${LiveTimerMath.formatHourWindow(prefillWeakestHour, use24h)})")
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -280,7 +294,7 @@ fun FocusAndSchedulesScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                     Text(
-                                        text = "${fmtMin(s.startMinute)}–${fmtMin(s.endMinute)}",
+                                        text = "${LiveTimerMath.formatClockMinute(s.startMinute, use24h)}–${LiveTimerMath.formatClockMinute(s.endMinute, use24h)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -321,6 +335,7 @@ fun FocusAndSchedulesScreen(
                             if (!it && !isSettingsDay) return@ToggleLine
                             morningLockOn = it
                             prefs.morningLockEnabled = it
+                            onEngineRuleChanged()
                         }
                     )
                     ToggleLine(
@@ -332,6 +347,7 @@ fun FocusAndSchedulesScreen(
                             if (!it && !isSettingsDay) return@ToggleLine
                             growingPauseOn = it
                             prefs.growingPauseEnabled = it
+                            onEngineRuleChanged()
                         }
                     )
                     ToggleLine(
@@ -343,6 +359,7 @@ fun FocusAndSchedulesScreen(
                             if (!it && !isSettingsDay) return@ToggleLine
                             pickTimeOn = it
                             prefs.pickYourTimeEnabled = it
+                            onEngineRuleChanged()
                         }
                     )
                     Text(
@@ -359,6 +376,7 @@ fun FocusAndSchedulesScreen(
                                 onClick = {
                                     totalBudgetMin = valMin
                                     prefs.totalDailyBudgetMinutes = valMin
+                                    onEngineRuleChanged()
                                 },
                                 label = { Text(lbl) }
                             )
@@ -382,6 +400,7 @@ fun FocusAndSchedulesScreen(
                             if (!it && !isSettingsDay) return@ToggleLine
                             quarantineOn = it
                             prefs.newAppQuarantineEnabled = it
+                            onEngineRuleChanged()
                         }
                     )
                     quarantinedApps.forEach { q ->
@@ -511,5 +530,3 @@ private fun ToggleLine(
         LockOutSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
-
-private fun fmtMin(min: Int): String = String.format("%02d:%02d", (min / 60) % 24, min % 60)

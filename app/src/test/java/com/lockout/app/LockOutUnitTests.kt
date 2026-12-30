@@ -997,4 +997,77 @@ class LockOutUnitTests {
         assertEquals(10 * 60_000L, res.dailyMillisByPkg["com.instagram.android"])
         assertEquals(1, res.openCountsByPkg["com.instagram.android"])
     }
+
+    @Test
+    fun usageEventReplayerTracksPerClassNameAndKeyguardHiddenUnlock() {
+        val zone = ZoneOffset.UTC
+        val dayStart = LocalDate.of(2026, 3, 2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = dayStart + 4 * 3_600_000L
+        val events = listOf(
+            // Phone unlocks as HomeActivity resumes, then KEYGUARD_HIDDEN arrives 1s later
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart + 10_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED,
+                className = "com.short.dramas.HomeActivity"
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "android",
+                dayStart + 11_000L,
+                com.lockout.app.domain.ReplayEventType.KEYGUARD_HIDDEN
+            ),
+            // User taps an episode: PlayerActivity resumes, HomeActivity receives delayed PAUSED/STOPPED 2s later
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart + 120_000L,
+                com.lockout.app.domain.ReplayEventType.RESUMED,
+                className = "com.short.dramas.PlayerActivity"
+            ),
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart + 122_000L,
+                com.lockout.app.domain.ReplayEventType.PAUSED_OR_STOPPED,
+                className = "com.short.dramas.HomeActivity"
+            ),
+            // User watches PlayerActivity for 60 total minutes from initial open, then exits
+            com.lockout.app.domain.RawUsageEvent(
+                "com.short.dramas",
+                dayStart + 3_610_000L,
+                com.lockout.app.domain.ReplayEventType.PAUSED_OR_STOPPED,
+                className = "com.short.dramas.PlayerActivity"
+            )
+        )
+        val res = com.lockout.app.domain.UsageEventReplayer.replay(
+            events = events,
+            excludedPackages = setOf("com.lockout.app"),
+            windowStartMs = dayStart,
+            windowEndMs = dayEnd,
+            isInteractiveNow = false,
+            zoneId = zone
+        )
+        assertEquals(60 * 60_000L, res.dailyMillisByPkg["com.short.dramas"])
+        assertEquals(1, res.keyguardUnlocks)
+        assertEquals(1, res.openCountsByPkg["com.short.dramas"])
+    }
+
+    @Test
+    fun liveTimerMathFormats12hAnd24hClocksAndUnlockStrings() {
+        val m = com.lockout.app.domain.LiveTimerMath
+        assertEquals("12:00 AM", m.formatClockMinute(0, use24Hour = false))
+        assertEquals("00:00", m.formatClockMinute(0, use24Hour = true))
+        assertEquals("7:05 AM", m.formatClockMinute(7 * 60 + 5, use24Hour = false))
+        assertEquals("07:05", m.formatClockMinute(7 * 60 + 5, use24Hour = true))
+        assertEquals("12:00 PM", m.formatClockMinute(12 * 60, use24Hour = false))
+        assertEquals("10:30 PM", m.formatClockMinute(22 * 60 + 30, use24Hour = false))
+        assertEquals("22:30", m.formatClockMinute(22 * 60 + 30, use24Hour = true))
+
+        assertEquals("12a", m.formatHourAxis(0, use24Hour = false))
+        assertEquals("6p", m.formatHourAxis(18, use24Hour = false))
+        assertEquals("18h", m.formatHourAxis(18, use24Hour = true, withUnit = true))
+
+        assertEquals("Unlocks at 12:00 AM", m.formatUnlockDisplay("Unlocks at midnight", use24Hour = false))
+        assertEquals("Unlocks at 00:00", m.formatUnlockDisplay("Unlocks at midnight", use24Hour = true))
+        assertEquals("Unlocks at 7:00 AM", m.formatUnlockDisplay("Unlocks at 07:00", use24Hour = false))
+        assertEquals("Unlocks at 07:00", m.formatUnlockDisplay("Unlocks at 07:00", use24Hour = true))
+    }
 }

@@ -123,9 +123,17 @@ class LockScreenActivity : ComponentActivity() {
             LockOutTheme(
                 themeMode = app.prefs.themeMode,
                 dynamicColor = app.prefs.useMaterialYou,
-                accentColorArgb = app.prefs.accentColorArgb
+                accentColorArgb = app.prefs.accentColorArgb,
+                themePreset = app.prefs.themePreset,
+                cardBorderStyle = app.prefs.cardBorderStyle,
+                cardCornerStyle = app.prefs.cardCornerStyle,
+                use24HourClock = app.prefs.use24HourClock
             ) {
                 val scope = rememberCoroutineScope()
+                val appearance = com.lockout.app.ui.theme.LocalLockOutAppearance.current
+                val use24h = com.lockout.app.ui.theme.LocalUse24HourClock.current
+                val accent = Color(com.lockout.app.ui.theme.themeSpecFor(app.prefs.themePreset).darkPrimaryArgb)
+                val accentOnText = com.lockout.app.ui.theme.contrastOn(accent)
                 var passUsed by remember { mutableStateOf(false) }
                 var liveCountdownText by remember { mutableStateOf(initialSnapshot.first) }
                 var targetProgress by remember { mutableStateOf(initialSnapshot.second) }
@@ -149,7 +157,7 @@ class LockScreenActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(ElectricLockTop, ElectricLockMid, ElectricLockViolet)
+                                colors = listOf(appearance.lockTop, appearance.lockMid, appearance.lockBottom)
                             )
                         )
                 ) {
@@ -195,7 +203,7 @@ class LockScreenActivity : ComponentActivity() {
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            ElectricLime.copy(alpha = 0.24f),
+                                            accent.copy(alpha = 0.24f),
                                             Color.Transparent
                                         ),
                                         center = Offset(cx, cy),
@@ -207,15 +215,15 @@ class LockScreenActivity : ComponentActivity() {
 
                                 // Dim track
                                 drawCircle(
-                                    color = ElectricLime.copy(alpha = 0.16f),
+                                    color = accent.copy(alpha = 0.16f),
                                     radius = r,
                                     center = Offset(cx, cy),
                                     style = Stroke(width = 12.dp.toPx())
                                 )
 
-                                // Active lime ring
+                                // Active accent ring
                                 drawArc(
-                                    color = ElectricLime,
+                                    color = accent,
                                     startAngle = -90f,
                                     sweepAngle = (360f * ringProgress.coerceIn(0.08f, 1f)),
                                     useCenter = false,
@@ -227,7 +235,7 @@ class LockScreenActivity : ComponentActivity() {
                                 // Outlined padlock shackle
                                 val shW = size.width * 0.15f
                                 drawArc(
-                                    color = ElectricLime,
+                                    color = accent,
                                     startAngle = 180f,
                                     sweepAngle = 180f,
                                     useCenter = false,
@@ -241,7 +249,7 @@ class LockScreenActivity : ComponentActivity() {
                                 val bh = size.height * 0.19f
                                 val top = cy - bh * 0.22f
                                 drawRoundRect(
-                                    color = ElectricLime,
+                                    color = accent,
                                     topLeft = Offset(cx - bw / 2f, top),
                                     size = Size(bw, bh),
                                     cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
@@ -250,7 +258,7 @@ class LockScreenActivity : ComponentActivity() {
 
                                 // Keyhole dot
                                 drawCircle(
-                                    color = ElectricLime,
+                                    color = accent,
                                     radius = 4.5.dp.toPx(),
                                     center = Offset(cx, top + bh * 0.48f)
                                 )
@@ -272,10 +280,11 @@ class LockScreenActivity : ComponentActivity() {
 
                         Spacer(Modifier.height(6.dp))
 
+                        val formattedUnlock = LiveTimerMath.formatUnlockDisplay(unlockInfo, use24h)
                         val unlockSubLabel = when {
-                            unlockInfo.contains("midnight", ignoreCase = true) -> "Unlocks at 12:00 AM"
-                            detail.isNotBlank() -> "$detail · $unlockInfo"
-                            else -> unlockInfo
+                            unlockInfo.contains("midnight", ignoreCase = true) -> formattedUnlock
+                            detail.isNotBlank() -> "$detail · $formattedUnlock"
+                            else -> formattedUnlock
                         }
                         Text(
                             text = unlockSubLabel,
@@ -288,7 +297,7 @@ class LockScreenActivity : ComponentActivity() {
 
                         Text(
                             text = buildAnnotatedString {
-                                withStyle(SpanStyle(color = ElectricLime, fontWeight = FontWeight.Bold)) {
+                                withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold)) {
                                     append(appLabel)
                                 }
                                 withStyle(SpanStyle(color = Color.White.copy(alpha = 0.72f))) {
@@ -307,7 +316,7 @@ class LockScreenActivity : ComponentActivity() {
                             Text(
                                 text = "Do this instead",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = ElectricLime
+                                color = accent
                             )
                             Spacer(Modifier.height(6.dp))
                             tasks.take(3).forEach { task ->
@@ -326,8 +335,8 @@ class LockScreenActivity : ComponentActivity() {
                             onClick = { goHome() },
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricLime,
-                                contentColor = ElectricBg
+                                containerColor = accent,
+                                contentColor = accentOnText
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()

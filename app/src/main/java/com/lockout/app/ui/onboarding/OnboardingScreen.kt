@@ -200,7 +200,8 @@ fun OnboardingScreen(
                     },
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (granted) QuietMint else MaterialTheme.colorScheme.primary
+                        containerColor = if (granted) QuietMint else MaterialTheme.colorScheme.primary,
+                        contentColor = if (granted) androidx.compose.ui.graphics.Color(0xFF07080F) else MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

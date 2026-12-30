@@ -1,5 +1,6 @@
 package com.lockout.app.ui.limits
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +26,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,6 +68,7 @@ fun EditAllLimitsScreen(
     usageByPkg: Map<String, Long> = emptyMap(),
     settingsDay: DayOfWeek,
     isSettingsDay: Boolean,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onStepLimit: suspend (InstalledAppItem, Int?) -> Unit,
     onInspectApp: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit
@@ -97,6 +101,7 @@ fun EditAllLimitsScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -166,6 +171,7 @@ fun EditAllLimitsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .v2Card(20.dp)
+                        .clickable { onInspectApp(app.packageName, app.label) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -199,19 +205,19 @@ fun EditAllLimitsScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (!hasEffective) {
+                    if (currentMin == null) {
                         TextButton(
                             onClick = { onInspectApp(app.packageName, app.label) },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Set limit")
+                            Text(if (hasEffective) "Manage" else "Set limit")
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilledTonalButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val next = ((currentMin ?: 0) - 5).let { if (it <= 0) 5 else it }
+                                    val next = (currentMin - 5).coerceAtLeast(5)
                                     scope.launch { onStepLimit(app, next) }
                                 },
                                 enabled = canDecrease,
@@ -222,7 +228,7 @@ fun EditAllLimitsScreen(
                             FilledTonalButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val next = (currentMin ?: 0) + 5
+                                    val next = (currentMin + 5).coerceAtMost(600)
                                     scope.launch { onStepLimit(app, next) }
                                 },
                                 enabled = canIncrease,

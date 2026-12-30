@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -84,9 +87,14 @@ class PauseOpenActivity : ComponentActivity() {
             LockOutTheme(
                 themeMode = app.prefs.themeMode,
                 dynamicColor = app.prefs.useMaterialYou,
-                accentColorArgb = app.prefs.accentColorArgb
+                accentColorArgb = app.prefs.accentColorArgb,
+                themePreset = app.prefs.themePreset,
+                cardBorderStyle = app.prefs.cardBorderStyle,
+                cardCornerStyle = app.prefs.cardCornerStyle,
+                use24HourClock = app.prefs.use24HourClock
             ) {
                 val scope = rememberCoroutineScope()
+                val appearance = com.lockout.app.ui.theme.LocalLockOutAppearance.current
                 var secondsLeft by remember { mutableIntStateOf(durationSec) }
                 var selectedReason by remember { mutableStateOf<String?>(null) }
                 var chosenMinutes by remember { mutableIntStateOf(5) }
@@ -108,7 +116,7 @@ class PauseOpenActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(ElectricLockTop, ElectricLockMid, ElectricLockViolet)
+                                listOf(appearance.lockTop, appearance.lockMid, appearance.lockBottom)
                             )
                         )
                 ) {
@@ -131,16 +139,26 @@ class PauseOpenActivity : ComponentActivity() {
                         ) {
                             AppIconImage(packageName = targetPkg, contentDescription = appLabel, size = 50.dp, cornerRadius = 12.dp)
                         }
+                        val lockPrimary = Color(com.lockout.app.ui.theme.themeSpecFor(app.prefs.themePreset).darkPrimaryArgb)
+                        val lockPrimaryText = com.lockout.app.ui.theme.contrastOn(lockPrimary)
+                        val darkChipColors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White.copy(alpha = 0.08f),
+                            labelColor = Color.White.copy(alpha = 0.88f),
+                            selectedContainerColor = lockPrimary,
+                            selectedLabelColor = lockPrimaryText
+                        )
+
                         Spacer(Modifier.height(16.dp))
                         Text(
                             text = "Take a breath",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                         Text(
                             text = "Opening $appLabel",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.72f)
                         )
 
                         Spacer(Modifier.height(28.dp))
@@ -152,7 +170,8 @@ class PauseOpenActivity : ComponentActivity() {
                         ) {
                             RollingTimeText(
                                 text = "${secondsLeft}s",
-                                style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp)
+                                style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp),
+                                color = Color.White
                             )
                         }
 
@@ -161,7 +180,7 @@ class PauseOpenActivity : ComponentActivity() {
                             Text(
                                 text = "Why are you opening this?",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color.White.copy(alpha = 0.76f)
                             )
                             Spacer(Modifier.height(10.dp))
                             FlowRow(
@@ -172,6 +191,7 @@ class PauseOpenActivity : ComponentActivity() {
                                     FilterChip(
                                         selected = selectedReason == reason,
                                         onClick = { selectedReason = reason },
+                                        colors = darkChipColors,
                                         label = { Text(reason) }
                                     )
                                 }
@@ -183,7 +203,7 @@ class PauseOpenActivity : ComponentActivity() {
                             Text(
                                 text = "How long do you want?",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color.White.copy(alpha = 0.76f)
                             )
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,6 +211,7 @@ class PauseOpenActivity : ComponentActivity() {
                                     FilterChip(
                                         selected = chosenMinutes == m,
                                         onClick = { chosenMinutes = m },
+                                        colors = darkChipColors,
                                         label = { Text("${m}m") }
                                     )
                                 }
@@ -216,9 +237,9 @@ class PauseOpenActivity : ComponentActivity() {
                             Button(
                                 onClick = { closeAppToHome() },
                                 shape = RoundedCornerShape(24.dp),
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                    containerColor = com.lockout.app.ui.theme.ElectricLime,
-                                    contentColor = com.lockout.app.ui.theme.ElectricBg
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = lockPrimary,
+                                    contentColor = lockPrimaryText
                                 ),
                                 modifier = Modifier
                                     .weight(1.2f)
@@ -244,6 +265,14 @@ class PauseOpenActivity : ComponentActivity() {
                                 },
                                 enabled = canOpen,
                                 shape = RoundedCornerShape(24.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (canOpen) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f)
+                                ),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = Color.White,
+                                    disabledContentColor = Color.White.copy(alpha = 0.4f)
+                                ),
                                 modifier = Modifier
                                     .weight(0.8f)
                                     .heightIn(min = 52.dp)

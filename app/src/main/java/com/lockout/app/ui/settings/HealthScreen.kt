@@ -57,7 +57,8 @@ fun HealthScreen(
     val oem = com.lockout.app.domain.OemCompatibilityHelper.profileFor()
     val hasResolvableOemMenu = com.lockout.app.domain.OemCompatibilityHelper.hasResolvableAutoStart(context)
     val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
-    val fmt = DateTimeFormatter.ofPattern("MMM d, HH:mm:ss").withZone(ZoneId.systemDefault())
+    val use24h = com.lockout.app.ui.theme.LocalUse24HourClock.current
+    val zoneId = ZoneId.systemDefault()
     val hbAgeSec = if (lastHeartbeatElapsedMs > 0L && nowElapsedMs >= lastHeartbeatElapsedMs) {
         (nowElapsedMs - lastHeartbeatElapsedMs) / 1000L
     } else -1L
@@ -100,11 +101,11 @@ fun HealthScreen(
                             "Monitor: Waiting"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (hbHealthy) ElectricLime else ElectricAmber
+                        color = if (hbHealthy) MaterialTheme.colorScheme.primary else ElectricAmber
                     )
                     Text(
                         text = if (lastLockFiredEpochMs > 0L) {
-                            "Last lock: $lastLockFiredPkg · ${fmt.format(Instant.ofEpochMilli(lastLockFiredEpochMs))}"
+                            "Last lock: $lastLockFiredPkg · ${com.lockout.app.domain.LiveTimerMath.formatDateAndClock(lastLockFiredEpochMs, zoneId, use24h, includeSeconds = true)}"
                         } else {
                             "Last lock: None yet"
                         },

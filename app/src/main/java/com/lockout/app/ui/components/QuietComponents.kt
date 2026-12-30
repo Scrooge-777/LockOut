@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lockout.app.data.prefs.CardBorderStyle
+import com.lockout.app.ui.theme.LocalLockOutAppearance
 
 data class RingSegment(
     val value: Float,
@@ -50,15 +52,21 @@ data class RingSegment(
 )
 
 /**
- * Shared v2.0 card surface: #121423 rounded card with 1dp hairline border (#23263E).
+ * Shared themed card surface respecting the active Theme Studio corner roundness and border style.
  */
 @Composable
 fun Modifier.v2Card(cornerRadius: Dp = 22.dp): Modifier {
-    val shape = RoundedCornerShape(cornerRadius)
-    return this
+    val appearance = LocalLockOutAppearance.current
+    val scaledCorner = (cornerRadius.value * (appearance.cornerStyle.dpValue / 22f)).coerceIn(8f, 32f).dp
+    val shape = RoundedCornerShape(scaledCorner)
+    val base = this
         .clip(shape)
         .background(MaterialTheme.colorScheme.surface)
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    return when (appearance.borderStyle) {
+        CardBorderStyle.FLAT -> base
+        CardBorderStyle.GLOW -> base.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), shape)
+        CardBorderStyle.HAIRLINE -> base.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    }
 }
 
 /**
@@ -98,7 +106,9 @@ fun V2SegmentedPill(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

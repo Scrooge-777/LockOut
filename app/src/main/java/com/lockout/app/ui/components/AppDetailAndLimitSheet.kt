@@ -122,18 +122,22 @@ fun AppDetailAndLimitSheet(
         }
     }
 
+    val openLimitInt = openLimit.toIntOrNull()?.takeIf { it > 0 }
+    val sessionMinInt = sessionMin.toIntOrNull()?.takeIf { it > 0 }
+    val cooldownMinInt = cooldownMin.toIntOrNull()?.takeIf { it > 0 }
+
     val proposedRule = AppRuleEntity(
         packageName = packageName,
         appLabel = appLabel,
         dailyLimitMinutes = selectedDailyMin,
-        dailyOpenLimit = openLimit.toIntOrNull(),
-        sessionLimitMinutes = sessionMin.toIntOrNull(),
-        sessionCooldownMinutes = cooldownMin.toIntOrNull(),
+        dailyOpenLimit = openLimitInt,
+        sessionLimitMinutes = sessionMinInt,
+        sessionCooldownMinutes = cooldownMinInt,
         bedtimeEnabled = bedtime,
         blockedDomainsCsv = domains.trim(),
         isEnabled = selectedDailyMin != null ||
-            openLimit.toIntOrNull() != null ||
-            sessionMin.toIntOrNull() != null ||
+            openLimitInt != null ||
+            sessionMinInt != null ||
             bedtime ||
             domains.isNotBlank(),
         autoReduceEnabled = autoReduceConfig.enabled,
@@ -145,21 +149,21 @@ fun AppDetailAndLimitSheet(
     )
 
     val isDirty = remember(
-        existing, selectedDailyMin, openLimit, sessionMin, cooldownMin, bedtime, domains, autoReduceConfig
+        existing, selectedDailyMin, openLimitInt, sessionMinInt, cooldownMinInt, bedtime, domains, autoReduceConfig
     ) {
         if (existing == null) {
             selectedDailyMin != null ||
-                openLimit.isNotBlank() ||
-                sessionMin.isNotBlank() ||
-                cooldownMin.isNotBlank() ||
+                openLimitInt != null ||
+                sessionMinInt != null ||
+                cooldownMinInt != null ||
                 bedtime ||
                 domains.isNotBlank() ||
                 autoReduceConfig.enabled
         } else {
             selectedDailyMin != existing.dailyLimitMinutes ||
-                openLimit.toIntOrNull() != existing.dailyOpenLimit ||
-                sessionMin.toIntOrNull() != existing.sessionLimitMinutes ||
-                cooldownMin.toIntOrNull() != existing.sessionCooldownMinutes ||
+                openLimitInt != existing.dailyOpenLimit ||
+                sessionMinInt != existing.sessionLimitMinutes ||
+                cooldownMinInt != existing.sessionCooldownMinutes ||
                 bedtime != existing.bedtimeEnabled ||
                 domains.trim() != existing.blockedDomainsCsv.trim() ||
                 autoReduceConfig.enabled != existing.autoReduceEnabled ||
@@ -239,9 +243,12 @@ fun AppDetailAndLimitSheet(
                 // One large countdown ring (L02: "paused · not in use" fits comfortably inside)
                 val activeLimitMin = selectedDailyMin ?: effectiveLimit?.effectiveDailyLimitMinutes ?: existing?.dailyLimitMinutes
                 val limitMs = (activeLimitMin ?: 0) * 60_000L
-                val leftMs = if (activeLimitMin != null && activeLimitMin > 0) {
-                    (limitMs - todayUsageMillis).coerceAtLeast(0L)
-                } else 0L
+                val leftMs = when {
+                    activeLimitMin == null || activeLimitMin <= 0 -> 0L
+                    selectedDailyMin == existing?.dailyLimitMinutes && effectiveLimit?.effectiveRemainingMillis != null ->
+                        effectiveLimit.effectiveRemainingMillis.coerceAtLeast(0L)
+                    else -> (limitMs - todayUsageMillis).coerceAtLeast(0L)
+                }
                 val isLocked = activeLimitMin != null && activeLimitMin > 0 && leftMs <= 0L
                 val ringProgress = when {
                     activeLimitMin == null || activeLimitMin <= 0 -> 0f
@@ -253,9 +260,10 @@ fun AppDetailAndLimitSheet(
                     isLocked -> LiveTimerMath.formatHms(LiveTimerMath.remainingUntilMidnightMillis(nowEpochMs, clockZoneId))
                     else -> LiveTimerMath.formatHms(leftMs)
                 }
+                val use24h = com.lockout.app.ui.theme.LocalUse24HourClock.current
                 val ringSubTop = when {
                     activeLimitMin == null || activeLimitMin <= 0 -> "Pick a limit below"
-                    isLocked -> "until 12:00 AM"
+                    isLocked -> if (use24h) "until 00:00" else "until 12:00 AM"
                     isAppActiveNow -> "left · live"
                     else -> "paused"
                 }

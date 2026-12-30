@@ -301,12 +301,12 @@ class UsageTracker(
                 UsageEvents.Event.ACTIVITY_STOPPED -> ReplayEventType.PAUSED_OR_STOPPED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> ReplayEventType.SCREEN_OFF_OR_SHUTDOWN
-                18 -> ReplayEventType.KEYGUARD_SHOWN // UsageEvents.Event.KEYGUARD_SHOWN (API 28+)
+                UsageEvents.Event.KEYGUARD_SHOWN -> ReplayEventType.KEYGUARD_SHOWN
                 UsageEvents.Event.SCREEN_INTERACTIVE -> ReplayEventType.SCREEN_ON
                 UsageEvents.Event.KEYGUARD_HIDDEN -> ReplayEventType.KEYGUARD_HIDDEN
                 else -> continue
             }
-            out.add(RawUsageEvent(pkg, ev.timeStamp, mapped, isTransientOverlayPackage(pkg)))
+            out.add(RawUsageEvent(pkg, ev.timeStamp, mapped, isTransientOverlayPackage(pkg), ev.className.orEmpty()))
         }
         return out
     }
@@ -329,12 +329,13 @@ class UsageTracker(
         nowMs: Long,
         force: Boolean = false
     ) {
+        val forceUpgradeResync = force || prefs.usageReplaySchemaVersion < USAGE_REPLAY_SCHEMA_VERSION
         val existingHourlyDays = db.hourlyUsageDao().getSince(todayEpochDay - 7L)
             .map { it.epochDay }.toSet()
 
         for (offset in 1L..7L) {
             val day = todayEpochDay - offset
-            if (!force && day in existingHourlyDays) continue
+            if (!forceUpgradeResync && day in existingHourlyDays) continue
             val localDate = LocalDate.ofEpochDay(day)
             val startMs = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
             val endMs = localDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -382,10 +383,13 @@ class UsageTracker(
             }
             if (replay.keyguardUnlocks > 0) {
                 val curStats = db.dailyStatsDao().getForDay(day) ?: DailyStatsEntity(epochDay = day)
-                if (replay.keyguardUnlocks > curStats.phoneUnlocks) {
+                if (replay.keyguardUnlocks != curStats.phoneUnlocks && (forceUpgradeResync || replay.keyguardUnlocks > curStats.phoneUnlocks)) {
                     db.dailyStatsDao().upsert(curStats.copy(phoneUnlocks = replay.keyguardUnlocks))
                 }
             }
+        }
+        if (prefs.usageReplaySchemaVersion < USAGE_REPLAY_SCHEMA_VERSION) {
+            prefs.usageReplaySchemaVersion = USAGE_REPLAY_SCHEMA_VERSION
         }
     }
 
@@ -440,39 +444,16 @@ class UsageTracker(
         if (yEndMs <= yStartMs) return@withContext 0L
 
         val excluded = resolveExcludedPackages()
-        val events = usageStatsManager.queryEvents(yStartMs, yEndMs)
-        val event = UsageEvents.Event()
-        val activeStarts = mutableMapOf<String, Long>()
-        var totalMs = 0L
-
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            val ts = event.timeStamp
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (pkg !in excluded) activeStarts[pkg] = ts
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val s = activeStarts.remove(pkg)
-                    if (s != null && ts > s && pkg !in excluded) {
-                        totalMs += (ts - s)
-                    }
-                }
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-                UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                    for ((p, s) in activeStarts) {
-                        if (ts > s && p !in excluded) totalMs += (ts - s)
-                    }
-                    activeStarts.clear()
-                }
-            }
-        }
-        for ((p, s) in activeStarts) {
-            if (yEndMs > s && p !in excluded) totalMs += (yEndMs - s)
-        }
-        totalMs
+        val rawEvents = queryRawEvents(yStartMs - PRE_MIDNIGHT_LOOKBACK_MS, yEndMs) ?: return@withContext 0L
+        val replay = UsageEventReplayer.replay(
+            events = rawEvents,
+            excludedPackages = excluded,
+            windowStartMs = yStartMs,
+            windowEndMs = yEndMs,
+            isInteractiveNow = false,
+            zoneId = zone
+        )
+        replay.dailyMillisByPkg.values.sum()
     }
 
     suspend fun incrementPhoneUnlock() = withContext(Dispatchers.IO) {
@@ -560,6 +541,7 @@ class UsageTracker(
     }
 
     companion object {
-        private const val PRE_MIDNIGHT_LOOKBACK_MS = 6L * 3_600_000L
+        private const val PRE_MIDNIGHT_LOOKBACK_MS = 12L * 3_600_000L
+        private const val USAGE_REPLAY_SCHEMA_VERSION = 2
     }
 }

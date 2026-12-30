@@ -11,9 +11,9 @@
 **Strict, offline Android app locker with live timers, Auto Reduce, and anti-bypass protection.**  
 Built with Kotlin, Jetpack Compose & Material 3 for personal sideloaded use on Samsung phones — no Play Store, no backend, no accounts, zero telemetry.
 
-[![Version](https://img.shields.io/badge/version-v3.3.1-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
-[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.3.1)
-[![Tests](https://img.shields.io/badge/unit%20tests-34%2F34%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
+[![Version](https://img.shields.io/badge/version-v3.4.0-C6FF3D?style=for-the-badge&labelColor=121423)](CHANGELOG.md)
+[![APK Size](https://img.shields.io/badge/release%20APK-3.2%20MB-7CE7B2?style=for-the-badge&labelColor=121423)](../../releases/tag/v3.4.0)
+[![Tests](https://img.shields.io/badge/unit%20tests-36%2F36%20passing-7CE7B2?style=for-the-badge&labelColor=121423)](#testing--ci)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%E2%80%9335)-4DD8FF?style=for-the-badge&labelColor=15172A)](#tech-stack)
 [![Offline](https://img.shields.io/badge/privacy-100%25%20offline-8B7CFF?style=for-the-badge&labelColor=15172A)](SECURITY.md)
 
@@ -57,6 +57,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 
 | Tag | Phase | Highlights |
 | --- | --- | --- |
+| [`v3.4.0`](../../releases/tag/v3.4.0) | **Digital Wellbeing Sync, 12h/24h & Theme Studio (3.2 MB)** | Fixed `KEYGUARD_SHOWN (17)` vs `KEYGUARD_HIDDEN (18)` + multi-activity `className` tracking to match Digital Wellbeing, added `12h / 24h` clock option across all screens, built **Theme Studio** with 6 full Dark+Light presets, card border/corner styles & live preview, **36/36** tests |
 | [`v3.3.1`](../../releases/tag/v3.3.1) | **Polish, Clarity & UI Fixes (3.2 MB)** | `LockOutSwitch` contrast fix (clear ON/OFF/locked states), ring center tap opens Breakdown, real Week apps in Stats, auto-deduped Schedules, hidden empty placeholders & false Samsung Autostart alert, concise plain-English copy, **34/34** tests |
 | [`v3.3.0`](../../releases/tag/v3.3.0) | **Day Breakdown & 1:1 Usage Sync (3.2 MB)** | Exact OS `UsageEvents` sync (6h cross-midnight lookback, `KEYGUARD_SHOWN` stop, Samsung overlay filter, past-7d daily+hourly sync), clickable day bar details in Breakdown (Unlocks/Opens/Saved, 24h chart, categories, full app list), **34/34** tests |
 | [`v3.2.0`](../../releases/tag/v3.2.0) | **Electric Home Widget (3.2 MB)** | Resizable v3 widget (`#0B0D18`, `#23263E` border), today total (tap → Breakdown), `Xd streak` pill, `↻` refresh, Focus/alert line, 3 color-coded Lime/Amber/Red app progress bars, **32/32** tests |
@@ -83,7 +84,7 @@ Every milestone is preserved as a clean **Git tag** and documented in [CHANGELOG
 flowchart TD
     UI["Jetpack Compose UI (Today · Limits · Stats · Settings)"] --> Engine["LockOutEngine"]
     UI --> LiveMath["LiveTimerMath (HH:MM:SS · pause when idle)"]
-    Engine --> DB[("Room DB v4 (lockout.db)")]
+    Engine --> DB[("Room DB v5 (lockout.db)")]
     Engine --> Clock["ClockTamperGuard (elapsedRealtime)"]
     Engine --> Policy["SettingsDayPolicy & AutoReduceEngine"]
     Monitor["MonitorForegroundService (1s loop, throttled)"] --> Engine

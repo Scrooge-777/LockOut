@@ -19,7 +19,10 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import com.lockout.app.data.prefs.AppPrefs
 import com.lockout.app.ui.components.areAnimationsRemoved
+import com.lockout.app.ui.theme.themeSpecFor
 
 /**
  * Displays a 30-second countdown pill with an animated draining ring that
@@ -29,6 +32,7 @@ import com.lockout.app.ui.components.areAnimationsRemoved
 class CountdownOverlayController(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs = AppPrefs(context)
     private var containerView: LinearLayout? = null
     private var ringView: OverlayRingView? = null
     private var labelView: TextView? = null
@@ -57,6 +61,16 @@ class CountdownOverlayController(private val context: Context) {
                 }
             }
 
+            val spec = themeSpecFor(prefs.themePreset)
+            containerView?.background = GradientDrawable().apply {
+                val cardCol = spec.darkCard.toArgb()
+                val argb = (0xEE shl 24) or (cardCol and 0x00FFFFFF)
+                setColor(argb)
+                cornerRadius = 48 * context.resources.displayMetrics.density
+                setStroke((1 * context.resources.displayMetrics.density).toInt(), spec.darkBorder.toArgb())
+            }
+            ringView?.updateTheme(spec.darkPrimaryArgb.toInt(), spec.darkTrack.toArgb())
+            labelView?.setTextColor(spec.darkText.toArgb())
             val progress = (secondsLeft / 30f).coerceIn(0f, 1f)
             ringView?.updateProgress(progress)
             labelView?.text = "$appLabel locks in ${secondsLeft}s"
@@ -145,10 +159,17 @@ class CountdownOverlayController(private val context: Context) {
             color = Color.parseColor("#C8FF4D")
         }
 
+        private var primaryColor = Color.parseColor("#C8FF4D")
+
+        fun updateTheme(primaryArgb: Int, trackArgb: Int) {
+            primaryColor = primaryArgb
+            trackPaint.color = trackArgb
+        }
+
         fun updateProgress(value: Float) {
             progress = value.coerceIn(0f, 1f)
             arcPaint.color = when {
-                progress > 0.5f -> Color.parseColor("#C8FF4D")
+                progress > 0.5f -> primaryColor
                 progress > 0.2f -> Color.parseColor("#FFC65C")
                 else -> Color.parseColor("#FF6B7A")
             }

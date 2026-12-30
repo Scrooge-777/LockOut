@@ -7,6 +7,27 @@ enum class ThemeMode {
     SYSTEM, LIGHT, DARK
 }
 
+enum class ThemePreset(val label: String) {
+    ELECTRIC_LIME("Electric Lime"),
+    NEON_VIOLET("Neon Violet"),
+    SOLAR_EMBER("Solar Ember"),
+    OCEAN_CYAN("Ocean Cyan"),
+    ROSE_PULSE("Rose Pulse"),
+    OLED_MONO("Pure OLED")
+}
+
+enum class CardBorderStyle(val label: String) {
+    HAIRLINE("Hairline"),
+    FLAT("Flat"),
+    GLOW("Accent glow")
+}
+
+enum class CardCornerStyle(val label: String, val dpValue: Int) {
+    COMPACT("Compact", 14),
+    STANDARD("Standard", 22),
+    SOFT("Soft", 28)
+}
+
 class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("lockout_prefs", Context.MODE_PRIVATE)
 
@@ -109,6 +130,38 @@ class AppPrefs(context: Context) {
     var accentColorArgb: Long
         get() = prefs.getLong(KEY_ACCENT_COLOR, 0xFFC8FF4DL)
         set(value) = prefs.edit().putLong(KEY_ACCENT_COLOR, value).apply()
+
+    var themePreset: ThemePreset
+        get() {
+            val raw = prefs.getString(KEY_THEME_PRESET, ThemePreset.ELECTRIC_LIME.name)
+            return runCatching { ThemePreset.valueOf(raw ?: ThemePreset.ELECTRIC_LIME.name) }
+                .getOrDefault(ThemePreset.ELECTRIC_LIME)
+        }
+        set(value) = prefs.edit().putString(KEY_THEME_PRESET, value.name).apply()
+
+    var cardBorderStyle: CardBorderStyle
+        get() {
+            val raw = prefs.getString(KEY_CARD_BORDER_STYLE, CardBorderStyle.HAIRLINE.name)
+            return runCatching { CardBorderStyle.valueOf(raw ?: CardBorderStyle.HAIRLINE.name) }
+                .getOrDefault(CardBorderStyle.HAIRLINE)
+        }
+        set(value) = prefs.edit().putString(KEY_CARD_BORDER_STYLE, value.name).apply()
+
+    var cardCornerStyle: CardCornerStyle
+        get() {
+            val raw = prefs.getString(KEY_CARD_CORNER_STYLE, CardCornerStyle.STANDARD.name)
+            return runCatching { CardCornerStyle.valueOf(raw ?: CardCornerStyle.STANDARD.name) }
+                .getOrDefault(CardCornerStyle.STANDARD)
+        }
+        set(value) = prefs.edit().putString(KEY_CARD_CORNER_STYLE, value.name).apply()
+
+    var use24HourClock: Boolean
+        get() = prefs.getBoolean(KEY_USE_24H_CLOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_USE_24H_CLOCK, value).apply()
+
+    var usageReplaySchemaVersion: Int
+        get() = prefs.getInt(KEY_USAGE_REPLAY_VERSION, 1)
+        set(value) = prefs.edit().putInt(KEY_USAGE_REPLAY_VERSION, value).apply()
 
     // Debug-only temporary unlock
     var debugUnlockAllUntilElapsedMs: Long
@@ -306,6 +359,11 @@ class AppPrefs(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_MATERIAL_YOU = "material_you"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_THEME_PRESET = "theme_preset"
+        private const val KEY_CARD_BORDER_STYLE = "card_border_style"
+        private const val KEY_CARD_CORNER_STYLE = "card_corner_style"
+        private const val KEY_USE_24H_CLOCK = "use_24h_clock"
+        private const val KEY_USAGE_REPLAY_VERSION = "usage_replay_version"
         private const val KEY_DEBUG_UNLOCK_UNTIL = "debug_unlock_until"
         private const val KEY_LAST_DAILY_REPORT_DAY = "last_daily_report_day"
         private const val KEY_LAST_WEEKLY_REPORT_DAY = "last_weekly_report_day"

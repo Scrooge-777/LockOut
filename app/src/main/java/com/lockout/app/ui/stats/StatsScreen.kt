@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockout.app.domain.AppUsageSnapshot
+import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.domain.NeverLockAllowlist
 import com.lockout.app.domain.StatsOverview
 import com.lockout.app.domain.TodayUsageSummary
@@ -63,7 +64,7 @@ import com.lockout.app.ui.components.AppIconImage
 import com.lockout.app.ui.components.V2SegmentedPill
 import com.lockout.app.ui.components.formatQuietDuration
 import com.lockout.app.ui.components.v2Card
-import com.lockout.app.ui.theme.ElectricViolet
+import com.lockout.app.ui.theme.LocalUse24HourClock
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -142,7 +143,9 @@ fun StatsScreen(
     }
     val maxAppMs = (apps.maxOfOrNull { it.foregroundMillis } ?: 1L).coerceAtLeast(1L)
     val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val use24h = LocalUse24HourClock.current
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -162,9 +165,9 @@ fun StatsScreen(
                         options = listOf("Day", "Week"),
                         selectedIndex = mode,
                         onSelect = { mode = it },
-                        height = 36.dp,
+                        height = 38.dp,
                         modifier = Modifier
-                            .width(136.dp)
+                            .width(152.dp)
                             .padding(end = 12.dp)
                     )
                 }
@@ -223,7 +226,7 @@ fun StatsScreen(
                                             .pointerInput(values, barWidthPx, gapPx) {
                                                 detectTapGestures { offset ->
                                                     val idx = (offset.x / (barWidthPx + gapPx)).toInt().coerceIn(0, 23)
-                                                    selectedHour = idx
+                                                    selectedHour = if (selectedHour == idx) null else idx
                                                 }
                                             }
                                     ) {
@@ -235,7 +238,7 @@ fun StatsScreen(
                                                 val topY = size.height - h
                                                 drawRoundRect(
                                                     brush = Brush.verticalGradient(
-                                                        colors = listOf(accent, ElectricViolet),
+                                                        colors = listOf(accent, secondary),
                                                         startY = topY,
                                                         endY = size.height
                                                     ),
@@ -255,9 +258,10 @@ fun StatsScreen(
                                     }
                                     // B04: Position each label strictly from its bar's exact centre x-coordinate
                                     Box(modifier = Modifier.fillMaxWidth().height(18.dp)) {
-                                        listOf(0 to "0", 6 to "6", 12 to "12", 18 to "18", 23 to "23").forEach { (hourIdx, lbl) ->
+                                        listOf(0, 6, 12, 18, 23).forEach { hourIdx ->
+                                            val lbl = LiveTimerMath.formatHourAxis(hourIdx, use24h)
                                             val centerX = hourIdx * (barWidthPx + gapPx) + barWidthPx / 2f
-                                            val labelHalfPx = with(density) { 12.dp.toPx() }
+                                            val labelHalfPx = with(density) { 14.dp.toPx() }
                                             val clampedLeft = (centerX - labelHalfPx).coerceIn(0f, (totalWidthPx - labelHalfPx * 2f).coerceAtLeast(0f))
                                             Text(
                                                 text = lbl,
@@ -265,7 +269,7 @@ fun StatsScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                 modifier = Modifier
-                                                    .width(24.dp)
+                                                    .width(28.dp)
                                                     .offset(x = with(density) { clampedLeft.toDp() })
                                             )
                                         }
@@ -273,7 +277,7 @@ fun StatsScreen(
                                     // Tap readout pill for selected hour
                                     selectedHour?.let { hr ->
                                         Text(
-                                            text = String.format("%02d:00–%02d:59 · %s", hr, hr, formatQuietDuration(values[hr])),
+                                            text = "${LiveTimerMath.formatHourSlot(hr, use24h)} · ${formatQuietDuration(values[hr])}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = accent,
                                             modifier = Modifier.padding(top = 4.dp)
@@ -304,7 +308,7 @@ fun StatsScreen(
                                                 detectTapGestures { offset ->
                                                     if (bars.isNotEmpty()) {
                                                         val idx = (offset.x / (barWidthPx + gapPx)).toInt().coerceIn(0, bars.lastIndex)
-                                                        selectedDayIdx = idx
+                                                        selectedDayIdx = if (selectedDayIdx == idx) null else idx
                                                     }
                                                 }
                                             }
@@ -317,7 +321,7 @@ fun StatsScreen(
                                                 val topY = size.height - h
                                                 drawRoundRect(
                                                     brush = Brush.verticalGradient(
-                                                        colors = listOf(accent, ElectricViolet),
+                                                        colors = listOf(accent, secondary),
                                                         startY = topY,
                                                         endY = size.height
                                                     ),
@@ -343,12 +347,14 @@ fun StatsScreen(
                                         bars.forEach { pt ->
                                             val dayLabel = LocalDate.ofEpochDay(pt.epochDay)
                                                 .dayOfWeek
-                                                .getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                                                .getDisplayName(TextStyle.NARROW, Locale.getDefault())
                                             Text(
                                                 text = dayLabel,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -467,8 +473,9 @@ fun StatsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val openLabel = "${app.openCount} ${if (app.openCount == 1) "open" else "opens"}"
                             Text(
-                                text = if (isNeverLock) "${app.openCount} opens · Always allowed" else "${app.openCount} opens",
+                                text = if (isNeverLock) "$openLabel · Always allowed" else openLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -493,7 +500,7 @@ fun StatsScreen(
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
-                                    Brush.horizontalGradient(listOf(accent, ElectricViolet))
+                                    Brush.horizontalGradient(listOf(accent, secondary))
                                 )
                         )
                     }
@@ -540,7 +547,8 @@ private fun StatTile(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            textAlign = TextAlign.Center,
+            maxLines = 2
         )
     }
 }

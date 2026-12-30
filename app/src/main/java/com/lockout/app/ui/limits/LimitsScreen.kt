@@ -23,7 +23,6 @@ import com.lockout.app.ui.components.LockOutIcons
 import com.lockout.app.ui.components.LockOutSwitch
 import com.lockout.app.ui.components.V2SegmentedPill
 import com.lockout.app.ui.components.v2Card
-import com.lockout.app.ui.theme.ElectricViolet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -228,7 +227,7 @@ fun LimitsScreen(
                             )
                         }
                         TextButton(onClick = { onOpenEditAll(sortedFilteredApps) }) {
-                            Text("Edit all", color = ElectricViolet, style = MaterialTheme.typography.labelMedium)
+                            Text("Edit all", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -238,6 +237,8 @@ fun LimitsScreen(
             if (selectedTab == 1) {
                 FloatingActionButton(
                     onClick = {
+                        editingGroup = null
+                        editingGroupHistory = emptyList()
                         prefilledGroupName = "Social"
                         prefilledGroupLimit = "45"
                         prefilledGroupPackages = emptyList()
@@ -270,6 +271,8 @@ fun LimitsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { showBulkLimitDialog = true }) { Text("Set limit") }
                         TextButton(onClick = {
+                            editingGroup = null
+                            editingGroupHistory = emptyList()
                             prefilledGroupName = "Custom"
                             prefilledGroupLimit = "45"
                             prefilledGroupPackages = selectedPackages.toList()
@@ -447,12 +450,12 @@ fun LimitsScreen(
                             val pillBg = when {
                                 limitMin == null -> MaterialTheme.colorScheme.surfaceVariant
                                 isAutoReduce -> MaterialTheme.colorScheme.primary
-                                else -> ElectricViolet
+                                else -> MaterialTheme.colorScheme.secondary
                             }
                             val pillFg = when {
                                 limitMin == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 isAutoReduce -> MaterialTheme.colorScheme.onPrimary
-                                else -> androidx.compose.ui.graphics.Color.White
+                                else -> MaterialTheme.colorScheme.onSecondary
                             }
                             val pillText = eff?.badgeLabel() ?: "Off"
                             Box(
@@ -496,6 +499,8 @@ fun LimitsScreen(
                                     FilterChip(
                                         selected = false,
                                         onClick = {
+                                            editingGroup = null
+                                            editingGroupHistory = emptyList()
                                             prefilledGroupName = presetName
                                             prefilledGroupLimit = "45"
                                             prefilledGroupPackages = matchReadyMadePackages(presetName, installedApps)
@@ -551,14 +556,14 @@ fun LimitsScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(if (grp.autoReduceEnabled) MaterialTheme.colorScheme.primary else ElectricViolet)
+                                        .background(if (grp.autoReduceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = "${grp.sharedDailyLimitMinutes}m",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (grp.autoReduceEnabled) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White
+                                        color = if (grp.autoReduceEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary
                                     )
                                 }
                             }
@@ -662,7 +667,7 @@ fun LimitsScreen(
                     pendingRuleChanges.forEach { pc ->
                         val label = rulesMap[pc.packageName]?.appLabel ?: pc.packageName
                         val whenStr = java.time.LocalDate.ofEpochDay(pc.effectiveEpochDay).format(dateFmt)
-                        val detail = if (!pc.newIsEnabled) "Remove limit" else "New limit: ${pc.newDailyLimitMinutes ?: "Off"}m"
+                        val detail = if (!pc.newIsEnabled) "Remove limit" else "New limit: ${pc.newDailyLimitMinutes?.let { "${it}m" } ?: "Off"}"
                         Text("$label — $detail ($whenStr)", style = MaterialTheme.typography.bodySmall)
                     }
                     pendingGroupChanges.forEach { pg ->
@@ -681,26 +686,41 @@ fun LimitsScreen(
 
     if (showBulkLimitDialog) {
         var bulkMin by remember { mutableStateOf("30") }
+        val parsedBulk = bulkMin.toIntOrNull()?.coerceIn(1, 600)
+        val dayFull = settingsDay.getDisplayName(TextStyle.FULL, Locale.getDefault())
         AlertDialog(
             onDismissRequest = { showBulkLimitDialog = false },
             title = { Text("Set limit for ${selectedPackages.size} apps") },
             text = {
-                OutlinedTextField(
-                    value = bulkMin,
-                    onValueChange = { bulkMin = it.filter(Char::isDigit) },
-                    label = { Text("Daily limit (minutes)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = bulkMin,
+                        onValueChange = { bulkMin = it.filter(Char::isDigit) },
+                        label = { Text("Daily limit (minutes)") },
+                        placeholder = { Text("e.g. 30") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    if (!isSettingsDay) {
+                        Text(
+                            text = "Tightening applies now; raising limits opens $dayFull.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             },
             confirmButton = {
-                Button(onClick = {
-                    val m = bulkMin.toIntOrNull() ?: 30
-                    val targets = installedApps.filter { it.packageName in selectedPackages }
-                    showBulkLimitDialog = false
-                    selectedPackages = emptySet()
-                    scope.launch { onBulkSetLimit(targets, m) }
-                }) { Text("Apply") }
+                Button(
+                    enabled = parsedBulk != null,
+                    onClick = {
+                        val m = parsedBulk ?: return@Button
+                        val targets = installedApps.filter { it.packageName in selectedPackages }
+                        showBulkLimitDialog = false
+                        selectedPackages = emptySet()
+                        scope.launch { onBulkSetLimit(targets, m) }
+                    }
+                ) { Text("Apply") }
             },
             dismissButton = {
                 TextButton(onClick = { showBulkLimitDialog = false }) { Text("Cancel") }
@@ -774,6 +794,35 @@ private fun CreateGroupDialog(
             )
         )
     }
+    val existingGroupAutoReduce = remember(existingGroup) {
+        existingGroup?.let {
+            AutoReduceConfig(
+                enabled = it.autoReduceEnabled,
+                stepMinutes = it.autoReduceStepMinutes,
+                frequency = AutoReduceFrequency.fromString(it.autoReduceFrequency),
+                minMinutes = it.autoReduceMinMinutes,
+                nextEpochDay = it.autoReduceNextEpochDay,
+                notifiedEpochDay = it.autoReduceNotifiedEpochDay
+            )
+        }
+    }
+    val parsedLimit = limitMin.toIntOrNull()?.coerceIn(1, 600)
+    val isBlockedLoosening = existingGroup != null && !isSettingsDay && parsedLimit != null &&
+        com.lockout.app.domain.SettingsDayPolicy.isGroupLooser(
+            existing = existingGroup,
+            proposed = AppGroupEntity(
+                groupId = existingGroup.groupId,
+                name = name.trim(),
+                sharedDailyLimitMinutes = parsedLimit,
+                isEnabled = existingGroup.isEnabled,
+                autoReduceEnabled = autoReduceConfig.enabled,
+                autoReduceStepMinutes = autoReduceConfig.stepMinutes,
+                autoReduceFrequency = autoReduceConfig.frequency.name,
+                autoReduceMinMinutes = autoReduceConfig.minMinutes
+            ),
+            existingMembers = initialSelected,
+            proposedMembers = selected
+        )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -797,8 +846,11 @@ private fun CreateGroupDialog(
                     singleLine = true
                 )
                 AutoReduceSection(
-                    currentLimitMinutes = limitMin.toIntOrNull(),
+                    currentLimitMinutes = parsedLimit,
                     config = autoReduceConfig,
+                    existingConfig = existingGroupAutoReduce,
+                    isSettingsDay = isSettingsDay,
+                    settingsDayName = settingsDayName,
                     todayEpochDay = todayEpochDay,
                     history = groupHistory,
                     onConfigChange = { autoReduceConfig = it }
@@ -806,19 +858,29 @@ private fun CreateGroupDialog(
                 Text("Apps in group", style = MaterialTheme.typography.titleMedium)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     installedApps.forEach { app ->
+                        val isLockedMember = existingGroup != null && !isSettingsDay && app.packageName in initialSelected
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Checkbox(
                                 checked = app.packageName in selected,
+                                enabled = !isLockedMember || app.packageName !in selected,
                                 onCheckedChange = { checked ->
+                                    if (!checked && isLockedMember) return@Checkbox
                                     selected = if (checked) selected + app.packageName else selected - app.packageName
                                 }
                             )
                             Text(app.label, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+                if (isBlockedLoosening) {
+                    Text(
+                        text = "Raising group limit or removing apps opens $settingsDayName.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
                 if (onDelete != null) {
                     TextButton(
@@ -837,25 +899,24 @@ private fun CreateGroupDialog(
         },
         confirmButton = {
             Button(
+                enabled = name.isNotBlank() && selected.isNotEmpty() && parsedLimit != null && !isBlockedLoosening,
                 onClick = {
-                    val m = limitMin.toIntOrNull() ?: 30
-                    if (name.isNotBlank() && selected.isNotEmpty()) {
-                        onCreate(
-                            AppGroupEntity(
-                                groupId = existingGroup?.groupId ?: 0L,
-                                name = name.trim(),
-                                sharedDailyLimitMinutes = m,
-                                isEnabled = existingGroup?.isEnabled ?: true,
-                                autoReduceEnabled = autoReduceConfig.enabled,
-                                autoReduceStepMinutes = autoReduceConfig.stepMinutes,
-                                autoReduceFrequency = autoReduceConfig.frequency.name,
-                                autoReduceMinMinutes = autoReduceConfig.minMinutes,
-                                autoReduceNextEpochDay = autoReduceConfig.nextEpochDay,
-                                autoReduceNotifiedEpochDay = autoReduceConfig.notifiedEpochDay
-                            ),
-                            selected.toList()
-                        )
-                    }
+                    val m = parsedLimit ?: return@Button
+                    onCreate(
+                        AppGroupEntity(
+                            groupId = existingGroup?.groupId ?: 0L,
+                            name = name.trim(),
+                            sharedDailyLimitMinutes = m,
+                            isEnabled = existingGroup?.isEnabled ?: true,
+                            autoReduceEnabled = autoReduceConfig.enabled,
+                            autoReduceStepMinutes = autoReduceConfig.stepMinutes,
+                            autoReduceFrequency = autoReduceConfig.frequency.name,
+                            autoReduceMinMinutes = autoReduceConfig.minMinutes,
+                            autoReduceNextEpochDay = autoReduceConfig.nextEpochDay,
+                            autoReduceNotifiedEpochDay = autoReduceConfig.notifiedEpochDay
+                        ),
+                        selected.toList()
+                    )
                 }
             ) { Text("Save") }
         },

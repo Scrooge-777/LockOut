@@ -17,7 +17,8 @@ data class RawUsageEvent(
     val packageName: String,
     val timestampMs: Long,
     val type: ReplayEventType,
-    val isTransientOverlay: Boolean = false
+    val isTransientOverlay: Boolean = false,
+    val className: String = ""
 )
 
 data class ReplayResult(
@@ -52,6 +53,7 @@ object UsageEventReplayer {
         }
 
         val activeStarts = mutableMapOf<String, Long>()
+        val activeClasses = mutableMapOf<String, MutableSet<String>>()
         val dailyTotals = mutableMapOf<String, Long>()
         val hourlyTotals = mutableMapOf<Pair<Int, String>, Long>()
         val openTracker = OpenCountTracker(mergeWindowMs = 3_000L)
@@ -92,6 +94,7 @@ object UsageEventReplayer {
             if (rawTs > windowEndMs) continue
             val inWindow = rawTs >= windowStartMs
             val pkg = ev.packageName
+            val actKey = ev.className.ifBlank { "*" }
 
             when (ev.type) {
                 ReplayEventType.RESUMED -> {
@@ -99,9 +102,11 @@ object UsageEventReplayer {
                         val stale = activeStarts.keys.filter { it != pkg }
                         for (other in stale) {
                             val s = activeStarts.remove(other)
+                            activeClasses.remove(other)
                             if (s != null) addInterval(other, s, rawTs)
                             if (inWindow) openTracker.onAppLeft(other, rawTs)
                         }
+                        activeClasses.getOrPut(pkg) { mutableSetOf() }.add(actKey)
                         if (pkg !in activeStarts) {
                             activeStarts[pkg] = rawTs
                         }
@@ -116,18 +121,30 @@ object UsageEventReplayer {
                             addInterval(activePkg, s, rawTs)
                         }
                         activeStarts.clear()
+                        activeClasses.clear()
                         if (inWindow) openTracker.onExcludedHomeOrLockOut(rawTs)
                         lastForegroundPkg = pkg
                     }
                 }
 
                 ReplayEventType.PAUSED_OR_STOPPED -> {
-                    val s = activeStarts.remove(pkg)
-                    if (s != null) addInterval(pkg, s, rawTs)
-                    if (inWindow && !ev.isTransientOverlay) {
-                        openTracker.onAppLeft(pkg, rawTs)
+                    val classes = activeClasses[pkg]
+                    if (classes != null) {
+                        if (actKey == "*") {
+                            classes.clear()
+                        } else {
+                            classes.remove(actKey)
+                        }
+                        if (classes.isEmpty()) {
+                            activeClasses.remove(pkg)
+                            val s = activeStarts.remove(pkg)
+                            if (s != null) addInterval(pkg, s, rawTs)
+                            if (inWindow && !ev.isTransientOverlay) {
+                                openTracker.onAppLeft(pkg, rawTs)
+                            }
+                            if (lastForegroundPkg == pkg) lastForegroundPkg = null
+                        }
                     }
-                    if (lastForegroundPkg == pkg) lastForegroundPkg = null
                 }
 
                 ReplayEventType.SCREEN_OFF_OR_SHUTDOWN,
@@ -137,6 +154,7 @@ object UsageEventReplayer {
                         addInterval(activePkg, s, rawTs)
                     }
                     activeStarts.clear()
+                    activeClasses.clear()
                     lastForegroundPkg = null
                     if (inWindow) openTracker.onScreenOff(rawTs)
                 }

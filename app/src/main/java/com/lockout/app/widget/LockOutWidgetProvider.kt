@@ -109,8 +109,9 @@ class LockOutWidgetProvider : AppWidgetProvider() {
                         nowWall
                     )
                     val perms = PermissionChecker.inspect(context)
+                    val presetPrimaryInt = com.lockout.app.ui.theme.themeSpecFor(app.prefs.themePreset).darkPrimaryArgb.toInt()
                     val statusLine: Pair<String, Int>? = when {
-                        focusRemMs > 0L -> "● Focus Now · ${(focusRemMs / 60_000L).toInt().coerceAtLeast(1)}m left" to Color.parseColor("#C6FF3D")
+                        focusRemMs > 0L -> "● Focus Now · ${(focusRemMs / 60_000L).toInt().coerceAtLeast(1)}m left" to presetPrimaryInt
                         !perms.usageAccessGranted || !perms.accessibilityEnabled -> "⚠ Protection paused — tap to fix" to Color.parseColor("#FFB84D")
                         else -> null
                     }
@@ -174,6 +175,8 @@ class LockOutWidgetProvider : AppWidgetProvider() {
 
                     for (id in appWidgetIds) {
                         val views = RemoteViews(context.packageName, R.layout.widget_lockout).apply {
+                            setTextColor(R.id.widget_title, presetPrimaryInt)
+                            setTextColor(R.id.widget_streak, presetPrimaryInt)
                             setTextViewText(R.id.widget_total_time, totalText)
                             setTextViewText(R.id.widget_streak, streakText)
                             setOnClickPendingIntent(R.id.widget_root, openAppPi)
@@ -199,7 +202,7 @@ class LockOutWidgetProvider : AppWidgetProvider() {
                                     setTextViewText(rowIds.nameId, data.label)
                                     setTextViewText(rowIds.statusId, data.statusText)
                                     val statusColor = when (data.tier) {
-                                        WidgetTier.LIME -> Color.parseColor("#C6FF3D")
+                                        WidgetTier.LIME -> presetPrimaryInt
                                         WidgetTier.AMBER -> Color.parseColor("#FFB84D")
                                         WidgetTier.RED -> Color.parseColor("#FF5C72")
                                     }

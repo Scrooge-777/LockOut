@@ -26,6 +26,91 @@ object LiveTimerMath {
         return String.format("%02d:%02d", m, s)
     }
 
+    fun formatClockMinute(totalMinutes: Int, use24Hour: Boolean): String {
+        val norm = ((totalMinutes % 1440) + 1440) % 1440
+        val h = norm / 60
+        val m = norm % 60
+        return if (use24Hour) {
+            String.format("%02d:%02d", h, m)
+        } else {
+            val suffix = if (h < 12) "AM" else "PM"
+            val h12 = when {
+                h == 0 -> 12
+                h > 12 -> h - 12
+                else -> h
+            }
+            String.format("%d:%02d %s", h12, m, suffix)
+        }
+    }
+
+    fun formatHourAxis(hour: Int, use24Hour: Boolean, withUnit: Boolean = false): String {
+        val h = hour.coerceIn(0, 23)
+        return if (use24Hour) {
+            if (withUnit) "${h}h" else "$h"
+        } else {
+            when {
+                h == 0 -> "12a"
+                h < 12 -> "${h}a"
+                h == 12 -> "12p"
+                else -> "${h - 12}p"
+            }
+        }
+    }
+
+    fun formatHourPoint(hour: Int, use24Hour: Boolean): String =
+        formatClockMinute(hour.coerceIn(0, 23) * 60, use24Hour)
+
+    fun formatHourSlot(hour: Int, use24Hour: Boolean): String {
+        val h = hour.coerceIn(0, 23)
+        return if (use24Hour) {
+            String.format("%02d:00–%02d:59", h, h)
+        } else {
+            val suffix = if (h < 12) "AM" else "PM"
+            val h12 = when {
+                h == 0 -> 12
+                h > 12 -> h - 12
+                else -> h
+            }
+            String.format("%d:00–%d:59 %s", h12, h12, suffix)
+        }
+    }
+
+    fun formatHourWindow(hour: Int, use24Hour: Boolean): String {
+        val start = formatHourPoint(hour, use24Hour)
+        val end = formatHourPoint((hour + 1) % 24, use24Hour)
+        return "$start–$end"
+    }
+
+    fun formatDateAndClock(epochMillis: Long, zoneId: ZoneId, use24Hour: Boolean, includeSeconds: Boolean = false): String {
+        val pattern = when {
+            use24Hour && includeSeconds -> "MMM d, HH:mm:ss"
+            use24Hour -> "MMM d, HH:mm"
+            includeSeconds -> "MMM d, h:mm:ss a"
+            else -> "MMM d, h:mm a"
+        }
+        return java.time.format.DateTimeFormatter.ofPattern(pattern)
+            .withZone(zoneId)
+            .format(Instant.ofEpochMilli(epochMillis))
+    }
+
+    fun formatUnlockDisplay(rawUnlockInfo: String, use24Hour: Boolean): String {
+        if (rawUnlockInfo.contains("midnight", ignoreCase = true)) {
+            return if (use24Hour) "Unlocks at 00:00" else "Unlocks at 12:00 AM"
+        }
+        if (rawUnlockInfo.startsWith("Unlocks at ")) {
+            val hhmm = rawUnlockInfo.removePrefix("Unlocks at ").trim()
+            val parts = hhmm.split(":")
+            if (parts.size == 2) {
+                val h = parts[0].toIntOrNull()
+                val m = parts[1].toIntOrNull()
+                if (h != null && m != null && h in 0..23 && m in 0..59) {
+                    return "Unlocks at ${formatClockMinute(h * 60 + m, use24Hour)}"
+                }
+            }
+        }
+        return rawUnlockInfo
+    }
+
     /**
      * Advances displayed usage ONLY when the target app is currently active
      * in the foreground. When the app isn't in use, returns [baseUsedMillis] unchanged.

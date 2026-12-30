@@ -73,11 +73,20 @@ fun TodayUsageRingCard(
 ) {
     val context = LocalContext.current
     val noAnim = remember(context) { areAnimationsRemoved(context) }
+    val appearance = com.lockout.app.ui.theme.LocalLockOutAppearance.current
 
-    val segments = remember(apps) {
+    val rawSegments = remember(apps) {
         TodayUsageRingMath.buildSegments(
             apps.map { RingAppInput(key = it.packageName, label = it.appLabel, usageMillis = it.foregroundMillis) }
         )
+    }
+    val segments = remember(rawSegments, appearance.ringPalette) {
+        rawSegments.mapIndexed { idx, seg ->
+            if (!seg.isOther && idx < appearance.ringPalette.size) {
+                val col = appearance.ringPalette[idx]
+                seg.copy(colorArgb = ((col.value shr 32).toLong() and 0xFFFFFFFFL))
+            } else seg
+        }
     }
 
     var selectedKey by remember(segments) { mutableStateOf<String?>(null) }
@@ -91,9 +100,9 @@ fun TodayUsageRingCard(
         label = "todayRingSweep"
     )
 
-    val emptyTrackColor = Color(0xFF23263E)
-    val limeColor = Color(0xFFC6FF3D)
-    val orangeColor = Color(0xFFFFB84D)
+    val emptyTrackColor = MaterialTheme.colorScheme.surfaceVariant
+    val lessColor = MaterialTheme.colorScheme.primary
+    val orangeColor = com.lockout.app.ui.theme.ElectricAmber
 
     Column(
         modifier = modifier
@@ -342,7 +351,7 @@ fun TodayUsageRingCard(
                 isLess -> "↓ ${formatQuietDuration(-diffMs)} vs this time yesterday"
                 else -> "↑ ${formatQuietDuration(diffMs)} vs this time yesterday"
             }
-            val chipColor = if (isLess) limeColor else orangeColor
+            val chipColor = if (isLess) lessColor else orangeColor
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))

@@ -60,8 +60,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lockout.app.BuildConfig
 import com.lockout.app.data.prefs.ThemeMode
+import com.lockout.app.data.prefs.ThemePreset
 import com.lockout.app.domain.LiveTimerMath
 import com.lockout.app.ui.components.LockOutSwitch
+import com.lockout.app.ui.components.V2SegmentedPill
 import com.lockout.app.ui.components.v2Card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,7 +77,8 @@ import java.util.Locale
 fun SettingsScreen(
     themeMode: ThemeMode,
     useMaterialYou: Boolean,
-    accentColorArgb: Long,
+    themePreset: ThemePreset = ThemePreset.ELECTRIC_LIME,
+    use24HourClock: Boolean = false,
     bedtimeEnabled: Boolean,
     bedtimeStartMinute: Int,
     bedtimeEndMinute: Int,
@@ -95,7 +98,8 @@ fun SettingsScreen(
     onToggleDebugUnlock: () -> Unit,
     onShiftDebugDay: (Int) -> Unit = {},
     onResetDebugDateAndClock: () -> Unit = {},
-    onUpdateTheme: (ThemeMode, Boolean, Long) -> Unit,
+    onOpenTheme: () -> Unit = {},
+    onToggle24HourClock: (Boolean) -> Unit = {},
     onUpdateBedtime: (Boolean, Int, Int) -> Unit,
     onUpdateNewOptions: (Boolean, Int, Boolean, Boolean) -> Unit,
     onToggleShowAutoReduce: (Boolean) -> Unit = {},
@@ -175,48 +179,40 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Look
+            // 1. Look & clock
             item {
-                SettingsCategoryCard(title = "Look") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onUpdateTheme(mode, useMaterialYou, accentColorArgb) },
-                                label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                            )
-                        }
-                    }
-                    RowDivider()
-                    SettingSwitchRow(
-                        title = "Material You",
-                        subtitle = "Match phone wallpaper colours",
-                        checked = useMaterialYou,
-                        onCheckedChange = { onUpdateTheme(themeMode, it, accentColorArgb) }
+                val modeName = themeMode.name.lowercase().replaceFirstChar { it.uppercase() }
+                val themeSubtitle = if (useMaterialYou) "Material You · $modeName" else "${themePreset.label} · $modeName"
+                SettingsCategoryCard(title = "Appearance") {
+                    SettingActionRow(
+                        title = "Theme",
+                        subtitle = themeSubtitle,
+                        actionLabel = "Customize",
+                        onClick = onOpenTheme
                     )
-                    if (!useMaterialYou) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(text = "Time format", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "Accent colour",
+                                text = if (use24HourClock) "24-hour (14:00)" else "12-hour (2:00 PM)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val swatches = listOf(0xFFC6FF3DL, 0xFF7A6BFFL, 0xFFFF8A65L, 0xFF3DD6F5L, 0xFFFFB84DL)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                swatches.forEach { argb ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (argb == accentColorArgb) 38.dp else 30.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(argb))
-                                            .clickable { onUpdateTheme(themeMode, false, argb) }
-                                    )
-                                }
-                            }
                         }
+                        V2SegmentedPill(
+                            options = listOf("12h", "24h"),
+                            selectedIndex = if (use24HourClock) 1 else 0,
+                            onSelect = { idx -> onToggle24HourClock(idx == 1) },
+                            height = 38.dp,
+                            modifier = Modifier.size(width = 124.dp, height = 38.dp)
+                        )
                     }
                 }
             }
@@ -306,14 +302,14 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("Start ${formatTime(bedtimeStartMinute)}")
+                            Text("Start ${LiveTimerMath.formatClockMinute(bedtimeStartMinute, use24HourClock)}")
                         }
                         OutlinedButton(
                             onClick = { editingEndBedtime = true },
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("End ${formatTime(bedtimeEndMinute)}")
+                            Text("End ${LiveTimerMath.formatClockMinute(bedtimeEndMinute, use24HourClock)}")
                         }
                     }
                 }
@@ -476,6 +472,7 @@ fun SettingsScreen(
     if (editingStartBedtime) {
         BedtimePickerDialog(
             initialMinute = bedtimeStartMinute,
+            is24Hour = use24HourClock,
             title = "Bedtime start",
             onDismiss = { editingStartBedtime = false },
             onConfirm = { min ->
@@ -488,6 +485,7 @@ fun SettingsScreen(
     if (editingEndBedtime) {
         BedtimePickerDialog(
             initialMinute = bedtimeEndMinute,
+            is24Hour = use24HourClock,
             title = "Bedtime end",
             onDismiss = { editingEndBedtime = false },
             onConfirm = { min ->
@@ -585,6 +583,7 @@ private fun RowDivider() {
 @Composable
 private fun BedtimePickerDialog(
     initialMinute: Int,
+    is24Hour: Boolean,
     title: String,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
@@ -592,7 +591,7 @@ private fun BedtimePickerDialog(
     val state = rememberTimePickerState(
         initialHour = initialMinute / 60,
         initialMinute = initialMinute % 60,
-        is24Hour = true
+        is24Hour = is24Hour
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -608,5 +607,3 @@ private fun BedtimePickerDialog(
         }
     )
 }
-
-private fun formatTime(totalMin: Int): String = String.format("%02d:%02d", totalMin / 60, totalMin % 60)

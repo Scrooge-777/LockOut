@@ -5,7 +5,10 @@ import com.lockout.app.data.db.AppGroupMemberCrossRef
 import com.lockout.app.data.db.AppRuleEntity
 import com.lockout.app.data.db.LockOutDatabase
 import com.lockout.app.data.prefs.AppPrefs
+import com.lockout.app.data.prefs.CardBorderStyle
+import com.lockout.app.data.prefs.CardCornerStyle
 import com.lockout.app.data.prefs.ThemeMode
+import com.lockout.app.data.prefs.ThemePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -30,6 +33,12 @@ object BackupManager {
             put("themeMode", prefs.themeMode.name)
             put("useMaterialYou", prefs.useMaterialYou)
             put("accentColorArgb", prefs.accentColorArgb)
+            put("themePreset", prefs.themePreset.name)
+            put("cardBorderStyle", prefs.cardBorderStyle.name)
+            put("cardCornerStyle", prefs.cardCornerStyle.name)
+            put("use24HourClock", prefs.use24HourClock)
+            put("showAutoReduceOption", prefs.showAutoReduceOption)
+            put("dailyGoalMinutes", prefs.dailyGoalMinutes)
             put("pauseBeforeOpenEnabled", prefs.pauseBeforeOpenEnabled)
             put("pauseDurationSeconds", prefs.pauseDurationSeconds)
             put("askWhyEnabled", prefs.askWhyEnabled)
@@ -142,6 +151,22 @@ object BackupManager {
                 prefs.themeMode = ThemeMode.valueOf(settings.optString("themeMode", ThemeMode.SYSTEM.name))
                 prefs.useMaterialYou = settings.optBoolean("useMaterialYou", false)
                 prefs.accentColorArgb = settings.optLong("accentColorArgb", 0xFFC8FF4DL)
+                prefs.themePreset = runCatching {
+                    ThemePreset.valueOf(settings.optString("themePreset", ThemePreset.ELECTRIC_LIME.name))
+                }.getOrDefault(ThemePreset.ELECTRIC_LIME)
+                prefs.cardBorderStyle = runCatching {
+                    CardBorderStyle.valueOf(settings.optString("cardBorderStyle", CardBorderStyle.HAIRLINE.name))
+                }.getOrDefault(CardBorderStyle.HAIRLINE)
+                prefs.cardCornerStyle = runCatching {
+                    CardCornerStyle.valueOf(settings.optString("cardCornerStyle", CardCornerStyle.STANDARD.name))
+                }.getOrDefault(CardCornerStyle.STANDARD)
+                prefs.use24HourClock = settings.optBoolean("use24HourClock", false)
+                if (settings.has("showAutoReduceOption")) {
+                    prefs.showAutoReduceOption = settings.optBoolean("showAutoReduceOption", false)
+                }
+                if (settings.has("dailyGoalMinutes")) {
+                    prefs.dailyGoalMinutes = settings.optInt("dailyGoalMinutes", 0)
+                }
                 prefs.pauseBeforeOpenEnabled = settings.optBoolean("pauseBeforeOpenEnabled", false)
                 prefs.pauseDurationSeconds = settings.optInt("pauseDurationSeconds", 6)
                 prefs.askWhyEnabled = settings.optBoolean("askWhyEnabled", false)

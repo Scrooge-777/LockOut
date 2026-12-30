@@ -12,6 +12,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import com.lockout.app.data.prefs.AppPrefs
+import com.lockout.app.ui.theme.themeSpecFor
 
 /**
  * Instant zero-flash full-screen accessibility shield (TYPE_ACCESSIBILITY_OVERLAY).
@@ -21,6 +24,7 @@ import android.widget.TextView
 class InstantLockOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs = AppPrefs(context)
 
     private var rootView: LinearLayout? = null
     private var titleView: TextView? = null
@@ -47,6 +51,7 @@ class InstantLockOverlay(private val context: Context) {
     fun show(appLabel: String, detail: String) {
         val applyShow: () -> Unit = {
             ensureViewBuilt()
+            applyActiveTheme()
             titleView?.text = appLabel
             subtitleView?.text = detail
             mainHandler.removeCallbacks(autoDismissRunnable)
@@ -87,6 +92,20 @@ class InstantLockOverlay(private val context: Context) {
         isShowing = false
     }
 
+    private fun applyActiveTheme() {
+        val spec = themeSpecFor(prefs.themePreset)
+        titleView?.setTextColor(spec.darkPrimaryArgb.toInt())
+        subtitleView?.setTextColor(spec.darkText.toArgb())
+        rootView?.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                spec.lockTop.toArgb(),
+                spec.lockMid.toArgb(),
+                spec.lockViolet.toArgb()
+            )
+        )
+    }
+
     private fun ensureViewBuilt() {
         if (rootView != null) return
         val density = context.resources.displayMetrics.density
@@ -110,17 +129,10 @@ class InstantLockOverlay(private val context: Context) {
             gravity = Gravity.CENTER
             val pad = (32 * density).toInt()
             setPadding(pad, pad, pad, pad)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#0A0B18"),
-                    Color.parseColor("#181448"),
-                    Color.parseColor("#2C2178")
-                )
-            )
             addView(title)
             addView(sub)
         }
+        applyActiveTheme()
     }
 
     fun destroy() {

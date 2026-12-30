@@ -800,6 +800,7 @@ class LockOutEngine(
             val gid = db.appGroupDao().upsertGroup(group.copy(autoReduceNextEpochDay = nextDue))
             db.appGroupDao().clearMembersForGroup(gid)
             memberPackages.forEach { p -> db.appGroupDao().upsertMember(com.lockout.app.data.db.AppGroupMemberCrossRef(gid, p)) }
+            invalidateRuleCaches()
             if (existing == null || existing.sharedDailyLimitMinutes != group.sharedDailyLimitMinutes) {
                 db.limitHistoryDao().insert(
                     LimitHistoryEntity(
