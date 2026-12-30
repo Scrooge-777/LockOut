@@ -23,6 +23,10 @@ class BootAndPackageReceiver : BroadcastReceiver() {
             "com.htc.intent.action.QUICKBOOT_POWERON" -> {
                 app.clockGuard.currentEpochDay()
                 app.prefs.debugUnlockAllUntilElapsedMs = 0L
+                app.prefs.focusActiveUntilElapsedMs = 0L
+                app.prefs.firstUnlockElapsedMs = 0L
+                app.prefs.pickTimePkg = ""
+                app.prefs.pickTimeExpiresElapsedMs = 0L
                 com.lockout.app.domain.GrayscaleController.restoreIfOwned(context, app.prefs)
                 com.lockout.app.domain.DeviceOwnerManager.reassertOnBootIfActive(context, app.prefs)
                 CoroutineScope(Dispatchers.IO).launch {
@@ -56,8 +60,13 @@ class BootAndPackageReceiver : BroadcastReceiver() {
                 com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(context)
             }
 
+            Intent.ACTION_PACKAGE_REMOVED -> {
+                com.lockout.app.ui.limits.invalidateInstalledAppsCache()
+            }
+
             Intent.ACTION_PACKAGE_ADDED -> {
                 val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                com.lockout.app.ui.limits.invalidateInstalledAppsCache()
                 if (replacing) return
                 val pkg = intent.data?.schemeSpecificPart ?: return
                 if (pkg == context.packageName) return

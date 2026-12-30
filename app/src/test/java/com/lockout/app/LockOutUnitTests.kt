@@ -1070,4 +1070,55 @@ class LockOutUnitTests {
         assertEquals("Unlocks at 7:00 AM", m.formatUnlockDisplay("Unlocks at 07:00", use24Hour = false))
         assertEquals("Unlocks at 07:00", m.formatUnlockDisplay("Unlocks at 07:00", use24Hour = true))
     }
+
+    @Test
+    fun focusNowHandlesRebootAfterHighUptimeWithoutElapsedOverflow() {
+        val math = com.lockout.app.domain.BlockingFeaturesMath
+        // Phone had 48h uptime when a 30m Focus session started
+        val preBootUptime = 48L * 3_600_000L
+        val untilElapsed = preBootUptime + 30L * 60_000L
+        val startWall = 1_700_000_000_000L
+        val untilWall = startWall + 30L * 60_000L
+
+        // Rebooted 10m later -> elapsedRealtime resets to 60s (< untilElapsed!)
+        val postRebootElapsed = 60_000L
+        val tenMinLaterWall = startWall + 10L * 60_000L
+        assertTrue(math.isFocusNowActive(untilElapsed, untilWall, postRebootElapsed, tenMinLaterWall))
+        // Must report 20m remaining from wall clock, NEVER 48h29m
+        assertEquals(20L * 60_000L, math.focusRemainingMillis(untilElapsed, untilWall, postRebootElapsed, tenMinLaterWall))
+
+        // After Focus session ended on wall clock following reboot, must deactivate cleanly
+        val oneHourLaterWall = startWall + 60L * 60_000L
+        assertFalse(math.isFocusNowActive(untilElapsed, untilWall, postRebootElapsed, oneHourLaterWall))
+        assertEquals(0L, math.focusRemainingMillis(untilElapsed, untilWall, postRebootElapsed, oneHourLaterWall))
+    }
+
+    @Test
+    fun tamperGuardCatchesLauncherUninstallDialogWithoutBlockingHomeScreen() {
+        val matcher = com.lockout.app.domain.TamperGuardMatcher
+        // Confirmation dialogs inside One UI Home & Pixel Launcher
+        assertTrue(matcher.isDangerousTamperScreen("com.sec.android.app.launcher", "Do you want to uninstall LockOut?"))
+        assertTrue(matcher.isDangerousTamperScreen("com.google.android.apps.nexuslauncher", "Uninstall LockOut?"))
+        assertTrue(matcher.isDangerousTamperScreen("com.sec.android.app.launcher", "LockOut Uninstall this app Cancel Uninstall"))
+
+        // Normal Home screen usage showing LockOut icon or folder actions must stay allowed
+        assertFalse(matcher.isDangerousTamperScreen("com.sec.android.app.launcher", "LockOut Instagram WhatsApp Play Store"))
+        assertFalse(matcher.isDangerousTamperScreen("com.sec.android.app.launcher", "LockOut Select Remove from Home"))
+        assertFalse(matcher.isDangerousTamperScreen("com.google.android.apps.nexuslauncher", "LockOut App info Widgets"))
+    }
+
+    @Test
+    fun statsWithinLimitsRejectsTwentySecondOvershoot() {
+        val rules = listOf(AppRuleEntity("com.instagram.android", "Instagram", dailyLimitMinutes = 30))
+        val slightPollJitterOk = com.lockout.app.domain.StatsCalculator.isDayWithinLimits(
+            rules, emptyList(), emptyList(),
+            listOf(com.lockout.app.data.db.DailyUsageEntity(100L, "com.instagram.android", 30 * 60_000L + 2_000L, 1))
+        )
+        val overLimitBy20s = com.lockout.app.domain.StatsCalculator.isDayWithinLimits(
+            rules, emptyList(), emptyList(),
+            listOf(com.lockout.app.data.db.DailyUsageEntity(100L, "com.instagram.android", 30 * 60_000L + 20_000L, 1))
+        )
+        assertTrue(slightPollJitterOk)
+        assertFalse(overLimitBy20s)
+    }
 }

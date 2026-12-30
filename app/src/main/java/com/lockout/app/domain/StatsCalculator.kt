@@ -66,7 +66,7 @@ object StatsCalculator {
             if (!rule.isEnabled) continue
             val u = usageByPkg[rule.packageName]
             if (rule.dailyLimitMinutes != null && u != null) {
-                if (u.foregroundMillis > rule.dailyLimitMinutes * 60_000L + 35_000L) return false
+                if (u.foregroundMillis > rule.dailyLimitMinutes * 60_000L + 5_000L) return false
             }
             if (rule.dailyOpenLimit != null && u != null) {
                 if (u.openCount > rule.dailyOpenLimit) return false
@@ -76,7 +76,7 @@ object StatsCalculator {
         for (grp in groups) {
             if (!grp.isEnabled) continue
             val sumMs = membersByGroup[grp.groupId].orEmpty().sumOf { usageByPkg[it.packageName]?.foregroundMillis ?: 0L }
-            if (sumMs > grp.sharedDailyLimitMinutes * 60_000L + 35_000L) return false
+            if (sumMs > grp.sharedDailyLimitMinutes * 60_000L + 5_000L) return false
         }
         return true
     }
@@ -86,7 +86,15 @@ object StatsCalculator {
             val rules = db.appRuleDao().getAll()
             val groups = db.appGroupDao().getGroups()
             val members = db.appGroupDao().getAllMembers()
-            val limitedPkgs = rules.filter { it.isEnabled && it.dailyLimitMinutes != null }.map { it.packageName }.toSet()
+            val groupLimitedPkgs = groups
+                .filter { it.isEnabled }
+                .flatMap { grp -> members.filter { it.groupId == grp.groupId }.map { it.packageName } }
+                .toSet()
+            val limitedPkgs = rules
+                .filter { it.isEnabled && (it.dailyLimitMinutes != null || it.packageName in groupLimitedPkgs) }
+                .map { it.packageName }
+                .toSet() + groupLimitedPkgs
+            val hasAnyActiveLimit = limitedPkgs.isNotEmpty() || rules.any { it.isEnabled } || groups.any { it.isEnabled }
 
             val allUsage = db.dailyUsageDao().getSince(todayEpochDay - 14L)
             val usageByDay = allUsage.groupBy { it.epochDay }
@@ -125,7 +133,7 @@ object StatsCalculator {
                 val entry = statsByDay[cursor]
                 if (entry != null && entry.withinLimits) {
                     // Only count past days with activity or today if user has active limits/usage
-                    val hasActivity = usageByDay[cursor].orEmpty().isNotEmpty() || limitedPkgs.isNotEmpty()
+                    val hasActivity = usageByDay[cursor].orEmpty().isNotEmpty() || hasAnyActiveLimit
                     if (hasActivity) {
                         streak++
                         cursor--

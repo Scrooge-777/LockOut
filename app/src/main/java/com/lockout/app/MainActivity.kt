@@ -89,12 +89,18 @@ private data class InspectedApp(
 
 class MainActivity : ComponentActivity() {
     private var openBreakdownTrigger by mutableIntStateOf(0)
+    private var pendingNewAppTrigger by mutableStateOf<InspectedApp?>(null)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_BREAKDOWN, false)) {
             openBreakdownTrigger++
+        }
+        val pkg = intent.getStringExtra("new_app_pkg")
+        if (!pkg.isNullOrBlank()) {
+            val lbl = intent.getStringExtra("new_app_label") ?: pkg
+            pendingNewAppTrigger = InspectedApp(pkg, lbl)
         }
     }
 
@@ -141,11 +147,7 @@ class MainActivity : ComponentActivity() {
                 var prefillWeakestHour by remember { mutableStateOf<Int?>(null) }
                 var editAllApps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
                 var selectedTab by remember { mutableIntStateOf(0) }
-                var inspectedApp by remember {
-                    mutableStateOf(
-                        if (newAppPkg != null) InspectedApp(newAppPkg, newAppLabel ?: newAppPkg) else null
-                    )
-                }
+                var inspectedApp by remember { mutableStateOf<InspectedApp?>(null) }
                 var inspectedBars by remember { mutableStateOf<List<DailyBarPoint>>(emptyList()) }
                 var inspectedHistory by remember { mutableStateOf<List<LimitHistoryEntity>>(emptyList()) }
 
@@ -242,6 +244,19 @@ class MainActivity : ComponentActivity() {
                             inspectedBars = bars
                             inspectedHistory = hist
                         }
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    if (!newAppPkg.isNullOrBlank()) {
+                        openInspect(newAppPkg, newAppLabel ?: newAppPkg)
+                    }
+                }
+                LaunchedEffect(pendingNewAppTrigger) {
+                    val req = pendingNewAppTrigger
+                    if (req != null) {
+                        openInspect(req.packageName, req.label)
+                        pendingNewAppTrigger = null
                     }
                 }
 
@@ -412,21 +427,30 @@ class MainActivity : ComponentActivity() {
                             com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
                         },
                         onToggleSchedule = { sched, en ->
-                            app.database.scheduleDao().upsert(sched.copy(isEnabled = en))
-                            app.engine.invalidateRuleCaches()
-                            scope.launch { app.engine.refreshFastLockCache() }
-                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                            val applied = app.engine.setScheduleEnabledWithPolicy(sched, en)
+                            if (!applied) {
+                                snackbarHostState.showSnackbar("Turning off schedules is only allowed on Settings day")
+                            } else {
+                                app.engine.refreshFastLockCache()
+                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                            }
                         },
                         onDeleteSchedule = { sched ->
-                            app.database.scheduleDao().deleteById(sched.scheduleId)
-                            app.engine.invalidateRuleCaches()
-                            scope.launch { app.engine.refreshFastLockCache() }
-                            com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                            val deleted = app.engine.deleteScheduleWithPolicy(sched)
+                            if (!deleted) {
+                                snackbarHostState.showSnackbar("Deleting active schedules is only allowed on Settings day")
+                            } else {
+                                app.engine.refreshFastLockCache()
+                                com.lockout.app.widget.LockOutWidgetProvider.requestUpdate(this@MainActivity)
+                            }
                         },
                         onReleaseQuarantined = { pkg ->
-                            app.database.quarantinedAppDao().release(pkg)
-                            app.engine.invalidateRuleCaches()
-                            scope.launch { app.engine.refreshFastLockCache() }
+                            val released = app.engine.releaseQuarantinedWithPolicy(pkg)
+                            if (!released) {
+                                snackbarHostState.showSnackbar("Releasing new apps opens on Settings day")
+                            } else {
+                                app.engine.refreshFastLockCache()
+                            }
                         },
                         onAddTask = { title ->
                             app.database.replacementTaskDao().upsert(

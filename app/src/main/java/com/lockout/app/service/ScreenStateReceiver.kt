@@ -18,7 +18,7 @@ class ScreenStateReceiver : BroadcastReceiver() {
             if (app.prefs.firstUnlockEpochDay != todayDay) {
                 app.prefs.firstUnlockEpochDay = todayDay
                 app.prefs.firstUnlockElapsedMs = android.os.SystemClock.elapsedRealtime()
-                app.prefs.firstUnlockWallMs = System.currentTimeMillis()
+                app.prefs.firstUnlockWallMs = app.clockGuard.currentEpochMillis()
             }
             CoroutineScope(Dispatchers.IO).launch {
                 app.usageTracker.incrementPhoneUnlock()

@@ -154,6 +154,12 @@ interface PendingChangeDao {
 
     @Query("DELETE FROM pending_group_changes WHERE groupId = :groupId")
     suspend fun deleteGroupChange(groupId: Long)
+
+    @Query("DELETE FROM pending_rule_changes")
+    suspend fun clearAllRuleChanges()
+
+    @Query("DELETE FROM pending_group_changes")
+    suspend fun clearAllGroupChanges()
 }
 
 @Dao

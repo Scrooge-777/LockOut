@@ -184,9 +184,9 @@ class MonitorForegroundService : Service() {
 
     private fun showLock(pkg: String, eval: LockEvaluation.Locked) {
         LockOutAccessibilityService.onLockScreenShown(pkg)
-        (application as? LockOutApp)?.prefs?.let { prefs ->
-            prefs.lastLockFiredEpochMs = System.currentTimeMillis()
-            prefs.lastLockFiredPkg = resolveLabel(pkg)
+        (application as? LockOutApp)?.let { app ->
+            app.prefs.lastLockFiredEpochMs = app.clockGuard.currentEpochMillis()
+            app.prefs.lastLockFiredPkg = resolveLabel(pkg)
         }
         LockOutNotificationListenerService.cancelLockedNow()
         LockScreenActivity.launch(

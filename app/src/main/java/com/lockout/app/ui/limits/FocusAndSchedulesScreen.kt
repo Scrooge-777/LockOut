@@ -332,10 +332,16 @@ fun FocusAndSchedulesScreen(
                         checked = morningLockOn,
                         enabled = !morningLockOn || isSettingsDay,
                         onCheckedChange = {
-                            if (!it && !isSettingsDay) return@ToggleLine
-                            morningLockOn = it
-                            prefs.morningLockEnabled = it
-                            onEngineRuleChanged()
+                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
+                            val ok = eng?.updateMorningLockWithPolicy(it) ?: (it || isSettingsDay)
+                            if (ok) {
+                                if (eng == null) prefs.morningLockEnabled = it
+                                morningLockOn = it
+                                onEngineRuleChanged()
+                            } else {
+                                morningLockOn = prefs.morningLockEnabled
+                                scope.launch { snackbar.showSnackbar("Turning off Morning lock opens $dayName") }
+                            }
                         }
                     )
                     ToggleLine(
@@ -344,10 +350,16 @@ fun FocusAndSchedulesScreen(
                         checked = growingPauseOn,
                         enabled = !growingPauseOn || isSettingsDay,
                         onCheckedChange = {
-                            if (!it && !isSettingsDay) return@ToggleLine
-                            growingPauseOn = it
-                            prefs.growingPauseEnabled = it
-                            onEngineRuleChanged()
+                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
+                            val ok = eng?.updateGrowingPauseWithPolicy(it) ?: (it || isSettingsDay)
+                            if (ok) {
+                                if (eng == null) prefs.growingPauseEnabled = it
+                                growingPauseOn = it
+                                onEngineRuleChanged()
+                            } else {
+                                growingPauseOn = prefs.growingPauseEnabled
+                                scope.launch { snackbar.showSnackbar("Turning off Growing pause opens $dayName") }
+                            }
                         }
                     )
                     ToggleLine(
@@ -356,10 +368,16 @@ fun FocusAndSchedulesScreen(
                         checked = pickTimeOn,
                         enabled = !pickTimeOn || isSettingsDay,
                         onCheckedChange = {
-                            if (!it && !isSettingsDay) return@ToggleLine
-                            pickTimeOn = it
-                            prefs.pickYourTimeEnabled = it
-                            onEngineRuleChanged()
+                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
+                            val ok = eng?.updatePickYourTimeWithPolicy(it) ?: (it || isSettingsDay)
+                            if (ok) {
+                                if (eng == null) prefs.pickYourTimeEnabled = it
+                                pickTimeOn = it
+                                onEngineRuleChanged()
+                            } else {
+                                pickTimeOn = prefs.pickYourTimeEnabled
+                                scope.launch { snackbar.showSnackbar("Turning off Pick-your-time opens $dayName") }
+                            }
                         }
                     )
                     Text(
@@ -374,9 +392,16 @@ fun FocusAndSchedulesScreen(
                                 selected = totalBudgetMin == valMin,
                                 enabled = !isLooser || isSettingsDay,
                                 onClick = {
-                                    totalBudgetMin = valMin
-                                    prefs.totalDailyBudgetMinutes = valMin
-                                    onEngineRuleChanged()
+                                    val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
+                                    val ok = eng?.updateTotalDailyBudgetWithPolicy(valMin) ?: (!isLooser || isSettingsDay)
+                                    if (ok) {
+                                        if (eng == null) prefs.totalDailyBudgetMinutes = valMin
+                                        totalBudgetMin = valMin
+                                        onEngineRuleChanged()
+                                    } else {
+                                        totalBudgetMin = prefs.totalDailyBudgetMinutes
+                                        scope.launch { snackbar.showSnackbar("Raising daily budget opens $dayName") }
+                                    }
                                 },
                                 label = { Text(lbl) }
                             )
@@ -397,10 +422,16 @@ fun FocusAndSchedulesScreen(
                         checked = quarantineOn,
                         enabled = !quarantineOn || isSettingsDay,
                         onCheckedChange = {
-                            if (!it && !isSettingsDay) return@ToggleLine
-                            quarantineOn = it
-                            prefs.newAppQuarantineEnabled = it
-                            onEngineRuleChanged()
+                            val eng = (context.applicationContext as? com.lockout.app.LockOutApp)?.engine
+                            val ok = eng?.updateQuarantineWithPolicy(it) ?: (it || isSettingsDay)
+                            if (ok) {
+                                if (eng == null) prefs.newAppQuarantineEnabled = it
+                                quarantineOn = it
+                                onEngineRuleChanged()
+                            } else {
+                                quarantineOn = prefs.newAppQuarantineEnabled
+                                scope.launch { snackbar.showSnackbar("Turning off app quarantine opens $dayName") }
+                            }
                         }
                     )
                     quarantinedApps.forEach { q ->

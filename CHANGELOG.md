@@ -2,6 +2,24 @@
 
 All notable versions of **LockOut** are tracked with Git tags on `main`.
 
+## [v3.4.1] — 2026-12-30 (Deep Scan Reliability & Anti-Bypass Hardening · 3.2 MB)
+### Fixed / Hardened
+- **Reboot Timer & Monotonic Accuracy (`BlockingFeaturesMath.kt`, `BootAndPackageReceiver.kt`, `LockOutEngine.kt`, `ScreenStateReceiver.kt`, `MonitorForegroundService.kt`, `LockOutAccessibilityService.kt`):**
+  - Fixed pre-reboot `elapsedRealtime` overflow in `Focus Now` (removing tautological bounds check and clamping valid boot elapsed window to `125m` with wall-clock fallback) and cleared stale `focusActiveUntilElapsedMs`, `firstUnlockElapsedMs`, and `pickTimeExpiresElapsedMs` on reboot.
+  - Bounded `isDebugUnlockedNow()` elapsed window and switched `firstUnlockWallMs`, `lastLockFiredEpochMs`, and `updatedAtEpochMs` to tamper-guarded `clockGuard.currentEpochMillis()`.
+- **Anti-Bypass Hardening (`TamperGuardMatcher.kt`, `LockOutAccessibilityService.kt`):**
+  - Added explicit launcher uninstall confirmation detection (`"Uninstall LockOut?"` / `"Do you want to uninstall..."`) on One UI Home & Pixel Launcher without interrupting normal Home browsing.
+  - Extended website URL domain scanning across all visible `TYPE_APPLICATION` browser windows to close split-screen and Pop-up View browser bypasses.
+- **Engine Strictness & Group Rules (`LockOutEngine.kt`, `StatsCalculator.kt`, `BackupManager.kt`, `Daos.kt`, `FocusAndSchedulesScreen.kt`, `MainActivity.kt`):**
+  - Moved Settings Day loosening locks into `LockOutEngine` (`setScheduleEnabledWithPolicy`, `deleteScheduleWithPolicy`, `releaseQuarantinedWithPolicy`, and Morning Lock / Growing Pause / Pick-your-time / Quarantine / Daily Budget setters).
+  - Included group-only limited apps in Pause-before-open, Total daily budget, 5m/1m warnings, Time Saved, and streak checks; tightened `withinLimits` overshoot tolerance from 35s to 5s.
+  - Cleared pending queue tables on Backup restore and included extra Focus toggles in JSON export/import.
+- **Deep Link & Installed App Cache (`AndroidManifest.xml`, `LimitsScreen.kt`, `BootAndPackageReceiver.kt`, `MainActivity.kt`):**
+  - Handled `"new_app_pkg"` in `MainActivity.onNewIntent` so tapping a new-app notification opens its Limit sheet cleanly, and invalidated the cached installed apps list on `PACKAGE_ADDED` / `PACKAGE_REMOVED`.
+- **Verified:** **39/39** unit tests passing (`0` skipped, `0` failed, `0` errors), `lintDebug` (0 errors) & `lintVitalRelease` clean, zero `INTERNET` permission, live-tested on Samsung One UI (`displayId: 7`).
+
+---
+
 ## [v3.4.0] — 2026-12-29 (True Digital Wellbeing Sync, 12h/24h Clock & Theme Studio · 3.2 MB)
 ### Fixed / Added
 - **Root-Cause OS Screen-Time Sync Fix (`UsageTracker.kt`, `UsageEventReplayer.kt`):**

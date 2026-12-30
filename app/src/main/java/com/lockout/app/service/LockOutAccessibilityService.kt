@@ -69,7 +69,7 @@ class LockOutAccessibilityService : AccessibilityService() {
 
         // 1. Synchronous Anti-Bypass Tamper Guard (zero coroutine delay!)
         // Only active after onboarding completes so initial setup works smoothly.
-        if (app.prefs.onboardingCompleted && pkg in TamperGuardMatcher.GUARDED_SYSTEM_PACKAGES) {
+        if (app.prefs.onboardingCompleted && TamperGuardMatcher.shouldCheckPackage(pkg)) {
             val isContentEvent = event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             if (!isContentEvent || nowElapsed - lastTamperCheckAtMs >= 200L) {
                 lastTamperCheckAtMs = nowElapsed
@@ -115,6 +115,17 @@ class LockOutAccessibilityService : AccessibilityService() {
                         return@launch
                     }
                 }
+                // Split-screen / Pop-up View browser website bypass check across all visible windows
+                val browserHit = findLockedBrowserWindow(app)
+                if (browserHit != null && nowElapsed - lastCheckedUrlAtMs >= 300L) {
+                    lastCheckedUrlAtMs = nowElapsed
+                    val eval = app.engine.evaluatePackage(browserHit.first)
+                    if (eval is LockEvaluation.Locked) {
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        launchLockScreen(browserHit.first, eval, browserHit.second)
+                        return@launch
+                    }
+                }
             }
 
             // 4. Browser website blocking (known + dynamically discovered installed browsers — A10)
@@ -141,11 +152,27 @@ class LockOutAccessibilityService : AccessibilityService() {
             if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = win.root ?: continue
             val pkg = root.packageName?.toString() ?: continue
-            if (pkg == packageName || pkg == "com.android.systemui" || pkg in TamperGuardMatcher.GUARDED_SYSTEM_PACKAGES) continue
+            if (pkg == packageName || pkg == "com.android.systemui" || TamperGuardMatcher.shouldCheckPackage(pkg)) continue
             if (NeverLockAllowlist.isNeverLock(this, pkg)) continue
             val eval = app.engine.evaluatePackage(pkg)
             if (eval is LockEvaluation.Locked) {
                 return pkg
+            }
+        }
+        return null
+    }
+
+    private suspend fun findLockedBrowserWindow(app: LockOutApp): Pair<String, String>? {
+        val windowList = windows ?: return null
+        for (win in windowList) {
+            if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = win.root ?: continue
+            val pkg = root.packageName?.toString() ?: continue
+            if (!isBrowserPackage(pkg)) continue
+            val urlText = extractBrowserUrl(root, pkg) ?: continue
+            val matchedLockedPkg = app.engine.findLockedAppForDomain(urlText)
+            if (matchedLockedPkg != null) {
+                return matchedLockedPkg to urlText
             }
         }
         return null
@@ -238,9 +265,9 @@ class LockOutAccessibilityService : AccessibilityService() {
         onLockScreenShown(pkg)
         val label = labelOverride ?: resolveLabel(pkg)
         instantLockOverlay?.show(label, eval.detailMessage)
-        (application as? LockOutApp)?.prefs?.let { prefs ->
-            prefs.lastLockFiredEpochMs = System.currentTimeMillis()
-            prefs.lastLockFiredPkg = label
+        (application as? LockOutApp)?.let { app ->
+            app.prefs.lastLockFiredEpochMs = app.clockGuard.currentEpochMillis()
+            app.prefs.lastLockFiredPkg = label
         }
         LockOutNotificationListenerService.cancelLockedNow()
         runCatching {

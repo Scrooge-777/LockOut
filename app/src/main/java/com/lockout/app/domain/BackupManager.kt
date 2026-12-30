@@ -43,6 +43,13 @@ object BackupManager {
             put("pauseDurationSeconds", prefs.pauseDurationSeconds)
             put("askWhyEnabled", prefs.askWhyEnabled)
             put("protectionCheckEnabled", prefs.protectionCheckEnabled)
+            put("morningLockEnabled", prefs.morningLockEnabled)
+            put("morningLockMinutes", prefs.morningLockMinutes)
+            put("totalDailyBudgetMinutes", prefs.totalDailyBudgetMinutes)
+            put("growingPauseEnabled", prefs.growingPauseEnabled)
+            put("pickYourTimeEnabled", prefs.pickYourTimeEnabled)
+            put("newAppQuarantineEnabled", prefs.newAppQuarantineEnabled)
+            put("grayscaleNearLimitEnabled", prefs.grayscaleNearLimitEnabled)
         }
         root.put("settings", settingsObj)
 
@@ -171,7 +178,30 @@ object BackupManager {
                 prefs.pauseDurationSeconds = settings.optInt("pauseDurationSeconds", 6)
                 prefs.askWhyEnabled = settings.optBoolean("askWhyEnabled", false)
                 prefs.protectionCheckEnabled = settings.optBoolean("protectionCheckEnabled", true)
+                if (settings.has("morningLockEnabled")) {
+                    prefs.morningLockEnabled = settings.optBoolean("morningLockEnabled", false)
+                }
+                if (settings.has("morningLockMinutes")) {
+                    prefs.morningLockMinutes = settings.optInt("morningLockMinutes", 45)
+                }
+                if (settings.has("totalDailyBudgetMinutes")) {
+                    prefs.totalDailyBudgetMinutes = settings.optInt("totalDailyBudgetMinutes", 0)
+                }
+                if (settings.has("growingPauseEnabled")) {
+                    prefs.growingPauseEnabled = settings.optBoolean("growingPauseEnabled", false)
+                }
+                if (settings.has("pickYourTimeEnabled")) {
+                    prefs.pickYourTimeEnabled = settings.optBoolean("pickYourTimeEnabled", false)
+                }
+                if (settings.has("newAppQuarantineEnabled")) {
+                    prefs.newAppQuarantineEnabled = settings.optBoolean("newAppQuarantineEnabled", false)
+                }
+                if (settings.has("grayscaleNearLimitEnabled")) {
+                    prefs.grayscaleNearLimitEnabled = settings.optBoolean("grayscaleNearLimitEnabled", false)
+                }
 
+                db.pendingChangeDao().clearAllRuleChanges()
+                db.pendingChangeDao().clearAllGroupChanges()
                 db.appRuleDao().deleteAll()
                 db.appRuleDao().upsertAll(importedRules)
 

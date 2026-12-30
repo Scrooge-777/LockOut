@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,6 +138,7 @@ fun LimitsScreen(
     var showSystemApps by remember { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
     var isLoadingApps by remember { mutableStateOf(cachedInstalledApps == null) }
+    val appsCacheGen by installedAppsCacheGenerationFlow.collectAsState()
 
     // Multi-select state
     var selectedPackages by remember { mutableStateOf(setOf<String>()) }
@@ -150,7 +153,7 @@ fun LimitsScreen(
     var showSettingsDayDetails by remember { mutableStateOf(false) }
     var showPendingViewer by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(appsCacheGen) {
         val loaded = withContext(Dispatchers.IO) { loadInstalledApps(context) }
         cachedInstalledApps = loaded
         installedApps = loaded
@@ -956,6 +959,13 @@ private fun buildRuleCaption(rule: AppRuleEntity?, usedMs: Long): String {
 
 @Volatile
 private var cachedInstalledApps: List<InstalledAppItem>? = null
+
+private val installedAppsCacheGenerationFlow = MutableStateFlow(0)
+
+internal fun invalidateInstalledAppsCache() {
+    cachedInstalledApps = null
+    installedAppsCacheGenerationFlow.value = installedAppsCacheGenerationFlow.value + 1
+}
 
 private fun loadInstalledApps(context: Context): List<InstalledAppItem> {
     val pm = context.packageManager

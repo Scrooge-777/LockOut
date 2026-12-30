@@ -16,6 +16,7 @@ object BlockingFeaturesMath {
 
     val PICK_TIME_OPTIONS_MIN = listOf(2, 5, 10)
     val FOCUS_DURATION_OPTIONS_MIN = listOf(15, 30, 45, 60, 90, 120)
+    private const val MAX_FOCUS_DURATION_MS = 125L * 60_000L
 
     fun dayMaskBit(day: DayOfWeek): Int = 1 shl (day.value - 1) // Mon=1, Tue=2, .. Sun=64
 
@@ -37,9 +38,10 @@ object BlockingFeaturesMath {
         nowWallMs: Long
     ): Boolean {
         if (untilElapsedMs <= 0L && untilWallMs <= 0L) return false
-        // Elapsed monotonic clock always takes priority in the same boot session (immune to Date & Time tampering).
-        // Fall back to monotonic wallMs only across reboot (when elapsedRealtime was reset below untilElapsedMs).
-        return if (untilElapsedMs > 0L && nowElapsedMs < untilElapsedMs) {
+        val elapsedRem = untilElapsedMs - nowElapsedMs
+        // Elapsed monotonic clock applies only within valid focus duration bounds for this boot;
+        // if device rebooted after long uptime, elapsedRem > MAX_FOCUS_DURATION_MS falls back to wallMs.
+        return if (untilElapsedMs > 0L && elapsedRem in 1L..MAX_FOCUS_DURATION_MS) {
             true
         } else {
             untilWallMs > 0L && nowWallMs < untilWallMs
@@ -53,13 +55,11 @@ object BlockingFeaturesMath {
         nowWallMs: Long
     ): Long {
         if (!isFocusNowActive(untilElapsedMs, untilWallMs, nowElapsedMs, nowWallMs)) return 0L
-        val elapsedRem = (untilElapsedMs - nowElapsedMs).coerceAtLeast(0L)
-        val wallRem = (untilWallMs - nowWallMs).coerceAtLeast(0L)
-        return if (untilElapsedMs > 0L && nowElapsedMs < untilElapsedMs) {
-            // Within same boot session, never exceed initial wall duration and trust monotonic elapsed
-            if (wallRem > 0L) minOf(elapsedRem, wallRem.coerceAtLeast(elapsedRem)) else elapsedRem
+        val elapsedRem = untilElapsedMs - nowElapsedMs
+        return if (untilElapsedMs > 0L && elapsedRem in 1L..MAX_FOCUS_DURATION_MS) {
+            elapsedRem
         } else {
-            wallRem
+            (untilWallMs - nowWallMs).coerceAtLeast(0L)
         }
     }
 

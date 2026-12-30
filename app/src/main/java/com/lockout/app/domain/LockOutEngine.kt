@@ -112,8 +112,13 @@ class LockOutEngine(
         if (isDebugUnlockedNow() || NeverLockAllowlist.isNeverLock(context, packageName)) return@withContext false
         val grace = pauseGraceUntilElapsed[packageName] ?: 0L
         if (SystemClock.elapsedRealtime() < grace) return@withContext false
-        val rule = db.appRuleDao().getByPackage(packageName) ?: return@withContext false
-        rule.isEnabled && (rule.dailyLimitMinutes != null || rule.dailyOpenLimit != null || rule.sessionLimitMinutes != null)
+        val rule = db.appRuleDao().getByPackage(packageName)
+        if (rule != null && rule.isEnabled && (rule.dailyLimitMinutes != null || rule.dailyOpenLimit != null || rule.sessionLimitMinutes != null)) {
+            return@withContext true
+        }
+        val groupIds = db.appGroupDao().getGroupIdsForPackage(packageName).toSet()
+        if (groupIds.isEmpty()) return@withContext false
+        db.appGroupDao().getGroups().any { it.isEnabled && it.groupId in groupIds }
     }
 
     fun nextGrowingPauseSeconds(packageName: String): Int {
@@ -149,7 +154,8 @@ class LockOutEngine(
 
     fun isDebugUnlockedNow(): Boolean {
         if (!isDeveloperBypassAllowed()) return false
-        return SystemClock.elapsedRealtime() < prefs.debugUnlockAllUntilElapsedMs
+        val rem = prefs.debugUnlockAllUntilElapsedMs - SystemClock.elapsedRealtime()
+        return rem in 1L..(60L * 60_000L)
     }
 
     fun debugUnlockRemainingMillis(): Long {
@@ -209,7 +215,7 @@ class LockOutEngine(
                         isEnabled = pending.newIsEnabled,
                         autoReduceNextEpochDay = nextDue,
                         autoReduceNotifiedEpochDay = if (wasManualRaise) null else existing.autoReduceNotifiedEpochDay,
-                        updatedAtEpochMs = System.currentTimeMillis()
+                        updatedAtEpochMs = clockGuard.currentEpochMillis()
                     )
                 )
                 if (pending.newDailyLimitMinutes != null && pending.newDailyLimitMinutes != existing.dailyLimitMinutes) {
@@ -309,7 +315,7 @@ class LockOutEngine(
                             dailyLimitMinutes = action.newLimitMinutes,
                             autoReduceNextEpochDay = action.nextDueEpochDay,
                             autoReduceNotifiedEpochDay = null,
-                            updatedAtEpochMs = System.currentTimeMillis()
+                            updatedAtEpochMs = clockGuard.currentEpochMillis()
                         )
                     )
                     db.limitHistoryDao().insert(
@@ -498,18 +504,31 @@ class LockOutEngine(
             }
         }
 
-        // F4: Total daily budget across all limited apps
-        if (prefs.totalDailyBudgetMinutes > 0 && rule?.isEnabled == true) {
-            val limitedPkgs = db.appRuleDao().getAll().filter { it.isEnabled }.map { it.packageName }.toSet()
-            val combinedMs = limitedPkgs.sumOf { p -> usageMap[p]?.foregroundMillis ?: 0L }
-            if (BlockingFeaturesMath.isTotalBudgetExceeded(combinedMs, prefs.totalDailyBudgetMinutes)) {
-                return@withContext LockEvaluation.Locked(
-                    reason = LockReason.DAILY_TIME_LIMIT,
-                    detailMessage = "Total daily budget reached (${prefs.totalDailyBudgetMinutes}m)",
-                    unlockInfo = "Unlocks at midnight",
-                    todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
-                    canUsePass = false
-                )
+        // F4: Total daily budget across all limited apps (including enabled group members)
+        if (prefs.totalDailyBudgetMinutes > 0) {
+            val allEnabledGroups = db.appGroupDao().getGroups().filter { it.isEnabled }.map { it.groupId }.toSet()
+            val allGroupMemberPkgs = allMembers
+                .filterKeys { it in allEnabledGroups }
+                .values
+                .flatten()
+                .map { it.packageName }
+                .toSet()
+            val limitedPkgs = db.appRuleDao().getAll()
+                .filter { it.isEnabled }
+                .map { it.packageName }
+                .toSet() + allGroupMemberPkgs
+            val isTargetLimited = packageName in limitedPkgs
+            if (isTargetLimited) {
+                val combinedMs = limitedPkgs.sumOf { p -> usageMap[p]?.foregroundMillis ?: 0L }
+                if (BlockingFeaturesMath.isTotalBudgetExceeded(combinedMs, prefs.totalDailyBudgetMinutes)) {
+                    return@withContext LockEvaluation.Locked(
+                        reason = LockReason.DAILY_TIME_LIMIT,
+                        detailMessage = "Total daily budget reached (${prefs.totalDailyBudgetMinutes}m)",
+                        unlockInfo = "Unlocks at midnight",
+                        todayUsageMillis = appUsage?.foregroundMillis ?: 0L,
+                        canUsePass = false
+                    )
+                }
             }
         }
 
@@ -630,8 +649,12 @@ class LockOutEngine(
         }
 
         if (activePackage == null) return@withContext
-        val rule = db.appRuleDao().getByPackage(activePackage) ?: return@withContext
-        if (!rule.isEnabled) return@withContext
+        val rule = db.appRuleDao().getByPackage(activePackage)
+        val hasEnabledGroup = if (rule?.isEnabled == true) true else {
+            val memberIds = db.appGroupDao().getGroupIdsForPackage(activePackage).toSet()
+            memberIds.isNotEmpty() && db.appGroupDao().getGroups().any { it.isEnabled && it.groupId in memberIds }
+        }
+        if (!hasEnabledGroup) return@withContext
 
         var st = db.sessionStateDao().get(activePackage)
             ?: SessionStateEntity(packageName = activePackage, epochDay = epochDay)
@@ -646,7 +669,7 @@ class LockOutEngine(
         }
 
         // Check if sitting limit just expired -> start cooldown
-        if (rule.sessionLimitMinutes != null && st.sittingStartElapsedMs > 0L) {
+        if (rule != null && rule.isEnabled && rule.sessionLimitMinutes != null && st.sittingStartElapsedMs > 0L) {
             val activeSittingMs = st.accumulatedSittingMs + (now - st.sittingStartElapsedMs).coerceAtLeast(0L)
             if (activeSittingMs >= rule.sessionLimitMinutes * 60_000L && st.cooldownUntilElapsedMs <= now) {
                 val cooldownMs = (rule.sessionCooldownMinutes ?: 10) * 60_000L
@@ -659,16 +682,26 @@ class LockOutEngine(
             }
         }
 
-        // 5-min and 1-min warning notifications (no ongoing notification)
+        // 5-min and 1-min warning notifications (applies to both per-app and group-limited apps)
         val eval = evaluatePackage(activePackage)
         if (eval is LockEvaluation.Allowed && eval.minRemainingMillis != null) {
             val secsLeft = eval.minRemainingMillis / 1000L
             val freshSt = db.sessionStateDao().get(activePackage) ?: st
+            val warnLabel = rule?.appLabel ?: runCatching {
+                val pm = context.packageManager
+                val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    pm.getApplicationInfo(activePackage, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(activePackage, 0)
+                }
+                pm.getApplicationLabel(info).toString()
+            }.getOrDefault(activePackage)
             if (secsLeft in 61L..300L && freshSt.lastWarningMinutesSent > 5) {
-                NotificationHelper.showTimeWarning(context, rule.appLabel, 5, activePackage)
+                NotificationHelper.showTimeWarning(context, warnLabel, 5, activePackage)
                 db.sessionStateDao().upsert(freshSt.copy(lastWarningMinutesSent = 5))
             } else if (secsLeft in 1L..60L && freshSt.lastWarningMinutesSent > 1) {
-                NotificationHelper.showTimeWarning(context, rule.appLabel, 1, activePackage)
+                NotificationHelper.showTimeWarning(context, warnLabel, 1, activePackage)
                 db.sessionStateDao().upsert(freshSt.copy(lastWarningMinutesSent = 1))
             }
         }
@@ -862,5 +895,80 @@ class LockOutEngine(
             )
         )
         RuleChangeDecision.QUEUE_FOR_TOMORROW
+    }
+
+    fun isSettingsDayOrDebugNow(): Boolean {
+        if (isDebugUnlockedNow()) return true
+        val epochDay = clockGuard.currentEpochDay()
+        return SettingsDayPolicy.isSettingsDay(LocalDate.ofEpochDay(epochDay), prefs.settingsDayOfWeek)
+    }
+
+    suspend fun setScheduleEnabledWithPolicy(
+        schedule: com.lockout.app.data.db.ScheduleEntity,
+        enabled: Boolean
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!enabled && schedule.isEnabled && !isSettingsDayOrDebugNow()) {
+            return@withContext false
+        }
+        db.scheduleDao().upsert(schedule.copy(isEnabled = enabled))
+        invalidateRuleCaches()
+        true
+    }
+
+    suspend fun deleteScheduleWithPolicy(
+        schedule: com.lockout.app.data.db.ScheduleEntity
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (schedule.isEnabled && !isSettingsDayOrDebugNow()) {
+            return@withContext false
+        }
+        db.scheduleDao().deleteById(schedule.scheduleId)
+        invalidateRuleCaches()
+        true
+    }
+
+    suspend fun releaseQuarantinedWithPolicy(packageName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isSettingsDayOrDebugNow()) {
+            return@withContext false
+        }
+        db.quarantinedAppDao().release(packageName)
+        invalidateRuleCaches()
+        true
+    }
+
+    fun updateMorningLockWithPolicy(enabled: Boolean): Boolean {
+        if (!enabled && prefs.morningLockEnabled && !isSettingsDayOrDebugNow()) return false
+        prefs.morningLockEnabled = enabled
+        invalidateRuleCaches()
+        return true
+    }
+
+    fun updateGrowingPauseWithPolicy(enabled: Boolean): Boolean {
+        if (!enabled && prefs.growingPauseEnabled && !isSettingsDayOrDebugNow()) return false
+        prefs.growingPauseEnabled = enabled
+        invalidateRuleCaches()
+        return true
+    }
+
+    fun updatePickYourTimeWithPolicy(enabled: Boolean): Boolean {
+        if (!enabled && prefs.pickYourTimeEnabled && !isSettingsDayOrDebugNow()) return false
+        prefs.pickYourTimeEnabled = enabled
+        invalidateRuleCaches()
+        return true
+    }
+
+    fun updateQuarantineWithPolicy(enabled: Boolean): Boolean {
+        if (!enabled && prefs.newAppQuarantineEnabled && !isSettingsDayOrDebugNow()) return false
+        prefs.newAppQuarantineEnabled = enabled
+        invalidateRuleCaches()
+        return true
+    }
+
+    fun updateTotalDailyBudgetWithPolicy(newBudgetMinutes: Int): Boolean {
+        val current = prefs.totalDailyBudgetMinutes
+        val isLooser = current > 0 && (newBudgetMinutes == 0 || newBudgetMinutes > current)
+        if (isLooser && !isSettingsDayOrDebugNow()) return false
+        prefs.totalDailyBudgetMinutes = newBudgetMinutes.coerceAtLeast(0)
+        invalidateRuleCaches()
+        return true
     }
 }
